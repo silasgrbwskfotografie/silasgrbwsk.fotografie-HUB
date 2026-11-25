@@ -56,7 +56,7 @@ import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.21"
+VERSION = "0.22"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -265,8 +265,14 @@ TABLES = {
         "erstellt_am": "TEXT",
         "geaendert_am": "TEXT",
     },
+    "vertrag_bausteine": {                               # wiederverwendbare Texte für eigene Konditionen (z. B. Portfolio-Nutzung)
+        "name": "TEXT NOT NULL",
+        "text": "TEXT",
+        "sort": "INTEGER DEFAULT 0",
+    },
     "vertragsdokumente": {
         "vorlage_id": "INTEGER REFERENCES vertragsvorlagen(id)",
+        "konditionen": "TEXT",                           # eigene Konditionen; beim Unterschreiben in den Text übernommen (Prüfsumme)
         "vorlage_version": "INTEGER",
         "titel": "TEXT",
         "kunde_id": "INTEGER REFERENCES kunden(id)",
@@ -964,7 +970,7 @@ def twofa_reset(username):
 # ---------------------------------------------------------------------------
 API_TABLES = ("kunden", "kontakte", "pakete", "auftraege", "zahlungen", "lieferlinks", "vorlagen", "vertraege", "dokumente",
               "termine", "aufgaben", "aufgaben_vorlagen", "mailkonten", "mail_verweise", "ausgaben", "ausgaben_kategorien", "fahrzeuge", "fahrten",
-              "vertragsvorlagen", "vertragsdokumente", "shooting_personen", "mail_verteiler", "notizen")
+              "vertragsvorlagen", "vertragsdokumente", "shooting_personen", "mail_verteiler", "notizen", "vertrag_bausteine")
 ORDER = {"kunden": "name COLLATE NOCASE, id", "kontakte": "name COLLATE NOCASE, id", "pakete": "sort, id",
          "auftraege": "datum, uhrzeit, id", "zahlungen": "auftrag_id, art = 'Zahlung', id",
          "lieferlinks": "auftrag_id, erstellt_am, id", "vorlagen": "sort, id", "vertraege": "beginn, id",
@@ -975,7 +981,7 @@ ORDER = {"kunden": "name COLLATE NOCASE, id", "kontakte": "name COLLATE NOCASE, 
          "fahrzeuge": "aktiv DESC, name, id", "fahrten": "datum DESC, beginn DESC, id DESC",
          "vertragsvorlagen": "aktiv DESC, sort, name, id", "vertragsdokumente": "status = 'Unterschrieben', geaendert_am DESC, id DESC",
          "shooting_personen": "auftrag_id, rolle, name COLLATE NOCASE, id", "mail_verteiler": "sort, name COLLATE NOCASE, id",
-         "notizen": "angeheftet DESC, geaendert_am DESC, id DESC"}
+         "notizen": "angeheftet DESC, geaendert_am DESC, id DESC", "vertrag_bausteine": "sort, name COLLATE NOCASE, id"}
 # Diese Felder setzt nur der Server (Preise, Fristen, Zeitstempel)
 SERVER_FIELDS = {
     "kunden": ("erstellt_am", "geaendert_am"),
@@ -1014,7 +1020,7 @@ def preis(grund, inkl, je_spieler, spieler, km, frei_km, cent_je_km):
 
 
 NEGATIV_OK = {"tage_offset"}
-LANGE_TEXTE = {"notizen": 10000, "text": 200000, "werte": 200000}   # Vertragstexte und ihre Eingaben dürfen lang sein
+LANGE_TEXTE = {"notizen": 10000, "text": 200000, "werte": 200000, "konditionen": 20000}   # Vertragstexte und ihre Eingaben dürfen lang sein
 
 
 def clean_values(table, data):
@@ -1128,6 +1134,8 @@ def check_row(conn, table, row):
         if len(adr) > PF_BULK_MAX:
             raise BadRequest(f"Höchstens {PF_BULK_MAX} Adressen je Verteiler.")
         row["adressen"] = "\n".join(dict.fromkeys(adr))
+    if table == "vertrag_bausteine" and (not row.get("name") or not (row.get("text") or "").strip()):
+        raise BadRequest("Bitte Name und Text angeben.")
     if table == "notizen":
         if not row.get("titel"):
             raise BadRequest("Bitte einen Titel angeben.")
@@ -2351,6 +2359,7 @@ def vertrag_abschliessen(conn, d, data, user, ip, geraet):
     if d["status"] != "Entwurf":
         raise BadRequest("Dieser Vertrag ist schon unterschrieben.")
     werte = werte_normal(data.get("werte") if data.get("werte") is not None else d["werte"])
+    d = {**row_dict(d), "text": vd.mit_konditionen(d["text"], d["konditionen"]), "konditionen": ""}
     bloecke = vd.parse(d["text"])
     eingang = data.get("unterschriften") if isinstance(data.get("unterschriften"), dict) else {}
     ort = str(data.get("ort") or "").strip()[:100]
@@ -2399,9 +2408,10 @@ def vertrag_abschliessen(conn, d, data, user, ip, geraet):
                            "VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)",
                            (d["kunde_id"], (v["art"] if v and v["art"] in VERTRAG_ARTEN else "Shootingvertrag"), jetzt.date().isoformat(),
                             pdf_name, anzeige, f"Digital unterschrieben (Vertrag Nr. {d['id']}), Prüfsumme {pruef}", now_iso(), now_iso())).lastrowid
-        conn.execute("UPDATE vertragsdokumente SET werte=?, status='Unterschrieben', unterschriften=?, pruefsumme=?, abgeschlossen_am=?, "
-                     "abschluss_ip=?, abschluss_geraet=?, vertrag_id=?, geaendert_am=? WHERE id=?",
-                     (json.dumps(werte, ensure_ascii=False), json.dumps(sigs, ensure_ascii=False), pruef, zeit, ip, geraet[:300], vid, now_iso(), d["id"]))
+        conn.execute("UPDATE vertragsdokumente SET text=?, konditionen='', werte=?, status='Unterschrieben', unterschriften=?, pruefsumme=?, "
+                     "abgeschlossen_am=?, abschluss_ip=?, abschluss_geraet=?, vertrag_id=?, geaendert_am=? WHERE id=?",
+                     (d["text"], json.dumps(werte, ensure_ascii=False), json.dumps(sigs, ensure_ascii=False), pruef, zeit, ip, geraet[:300], vid,
+                      now_iso(), d["id"]))
         audit(conn, user, "Vertrag unterschrieben", "vertragsdokumente", d["id"], d["titel"],
               {"Unterschriften": [f"{x['rolle']}: {x['name']}" for x in sigs], "Prüfsumme": pruef, "Gerät": geraet[:160]})
     except Exception:
@@ -3544,7 +3554,7 @@ class Handler(BaseHTTPRequestHandler):
                 for k, v in auto_werte(conn, d["kunde_id"], d["kontakt_id"], d["auftrag_id"], d["person_id"]).items():
                     werte["felder"].setdefault(k, v)   # wie im Editor: leere Felder aus den aktuellen Daten
                 logo = (VORLAGEN_DIR / "logo.jpg").read_bytes() if (VORLAGEN_DIR / "logo.jpg").is_file() else None
-                pdf = vd.vertrag_pdf(d["text"], werte["felder"], werte["haken"], {},
+                pdf = vd.vertrag_pdf(vd.mit_konditionen(d["text"], d["konditionen"]), werte["felder"], werte["haken"], {},
                                      f"ENTWURF, nicht unterschrieben · {d['titel']} · Vertrag Nr. {d['id']} · Stand {datum_text(heute())}", [], logo)
                 name = re.sub(r'[^\w.\- ()äöüÄÖÜß]', "_", f"Entwurf {d['titel']}")[:120] + ".pdf"
                 art = "inline" if "ansehen=1" in urlparse(self.path).query else "attachment"

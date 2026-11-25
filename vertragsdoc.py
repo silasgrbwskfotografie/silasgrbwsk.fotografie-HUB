@@ -12,6 +12,22 @@ SIG_RE = re.compile(r"\s*\{\{\s*Unterschrift(\?)?\s*:\s*([^{}]{1,80}?)\s*\}\}\s*
 FOTOGRAF_ROLLEN = ("fotograf", "künstler")   # diese Rollen bekommen die hinterlegte Unterschrift von Silas
 
 
+KONDITIONEN_TITEL = "Besondere Vereinbarungen"
+
+
+def mit_konditionen(text, konditionen):
+    """Eigene Konditionen eines Vertrags als Abschnitt "Besondere Vereinbarungen" vor der ersten Unterschrift einfügen.
+    Der freie Text bekommt keine Felder und Kästchen (sonst verschöbe sich die Nummerierung der Kästchen): { und [ werden ersetzt."""
+    k = (konditionen or "").replace("\r\n", "\n").strip()
+    if not k:
+        return text
+    sauber = "\n".join(z.replace("{", "(").replace("}", ")").replace("[", "(").replace("]", ")").rstrip() for z in k.split("\n"))
+    abschnitt = f"## {KONDITIONEN_TITEL}\n{sauber}\n"
+    zeilen = (text or "").replace("\r\n", "\n").split("\n")
+    i = next((n for n, z in enumerate(zeilen) if SIG_RE.fullmatch(z.rstrip())), len(zeilen))
+    return "\n".join(zeilen[:i]).rstrip("\n") + "\n\n" + abschnitt + "\n" + "\n".join(zeilen[i:])
+
+
 def parse(text):
     """Text der Vorlage in Blöcke: titel, h, li, p (mit Teilen: str, {"feld"}, {"box"}), sig, leer."""
     bloecke, box = [], 0

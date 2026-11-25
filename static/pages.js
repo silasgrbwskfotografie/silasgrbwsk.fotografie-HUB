@@ -1996,6 +1996,17 @@ const V_FELD = /\{\{\s*Unterschrift\??\s*:[^}]*\}\}|\{\{\s*([^{}]{1,80}?)\s*\}\}
 const V_SIG = /^\s*\{\{\s*Unterschrift(\?)?\s*:\s*([^{}]{1,80}?)\s*\}\}\s*$/;
 const vIstFotograf = r => /^(fotograf|künstler)/i.test(r.trim());
 
+/* Eigene Konditionen vor der ersten Unterschrift einfügen (wie mit_konditionen in vertragsdoc.py) */
+function vMitKonditionen(text, konditionen) {
+  const k = String(konditionen || '').replace(/\r\n/g, '\n').trim();
+  if (!k) return text;
+  const sauber = k.split('\n').map(z => z.replace(/\{/g, '(').replace(/\}/g, ')').replace(/\[/g, '(').replace(/\]/g, ')').replace(/\s+$/, '')).join('\n');
+  const zeilen = String(text || '').replace(/\r\n/g, '\n').split('\n');
+  let i = zeilen.findIndex(z => V_SIG.test(z.replace(/\s+$/, '')));
+  if (i < 0) i = zeilen.length;
+  return zeilen.slice(0, i).join('\n').replace(/\n+$/, '') + '\n\n## Besondere Vereinbarungen\n' + sauber + '\n\n' + zeilen.slice(i).join('\n');
+}
+
 function vParse(text) {
   const bloecke = [];
   let box = 0;
@@ -2087,7 +2098,8 @@ async function digitaleVertraege(grid, kunden) {
 
 /* Editor: Felder ausfüllen, Kästchen setzen, Text bei Bedarf für diesen Vertrag anpassen */
 App.pages.vertrag = async (view, id, modus) => {
-  const [d, kunden, vertraege] = await Promise.all([api('vertragsdokumente/' + Number(id)), api('kunden'), api('vertraege')]);
+  const [d, kunden, vertraege, bausteine] = await Promise.all([api('vertragsdokumente/' + Number(id)), api('kunden'), api('vertraege'),
+    api('vertrag_bausteine').catch(() => [])]);
   const werte = JSON.parse(d.werte || '{}');
   werte.felder = werte.felder || {};
   werte.haken = werte.haken || {};
@@ -2107,7 +2119,8 @@ App.pages.vertrag = async (view, id, modus) => {
     const dok = $('#vDok');
     const cur = !lesen && $$('.v-feld, .v-box', dok).length ? vWerte(dok) : null;   // erst nach dem ersten Zeichnen gibt es Eingaben
     const w = cur ? { felder: { ...werte.felder, ...cur.felder }, haken: { ...werte.haken, ...cur.haken } } : werte;
-    dok.innerHTML = vDokHtml(vParse(fertig ? d.text : $('#vText')?.value ?? d.text), w, lesen ? 'lesen' : 'bearbeiten', sigHtml);
+    const text = fertig ? d.text : vMitKonditionen($('#vText')?.value ?? d.text, $('#vKond')?.value ?? d.konditionen);
+    dok.innerHTML = vDokHtml(vParse(text), w, lesen ? 'lesen' : 'bearbeiten', sigHtml);
   };
   view.innerHTML = head(d.titel, `${kunde.name || ''} · ${fertig ? 'unterschrieben am ' + datum(d.abgeschlossen_am) : 'Entwurf'}`)
     + `<div class="toolbar"><a class="btn" href="#/vertraege">Zur Liste</a>
@@ -2123,6 +2136,13 @@ App.pages.vertrag = async (view, id, modus) => {
         <button class="btn" id="vTextAn">Text anpassen</button><button class="btn danger" id="vLoeschen">Entwurf löschen</button>`}</div>
     ${fertig ? `<p class="muted small">Prüfsumme SHA-256: <code class="pruef">${esc(d.pruefsumme)}</code></p>` : ''}
     ${lesen && !fertig ? '<p class="muted small">Ansicht des Entwurfs. Leere Felder erscheinen als Linie, ändern über "Bearbeiten". Das PDF trägt den Vermerk "Entwurf, nicht unterschrieben" und lässt sich ausgedruckt von Hand ausfüllen und unterschreiben.</p>' : ''}
+    ${lesen ? '' : `<div class="card" id="vKondKarte"><h2>Eigene Konditionen</h2>
+      <p class="muted small">Eigener Text für diesen Vertrag, er erscheint als Abschnitt "Besondere Vereinbarungen" vor den Unterschriften.
+        Eine Zeile mit "- " am Anfang wird ein Aufzählungspunkt. Felder und Kästchen gibt es hier nicht.</p>
+      ${bausteine.length ? `<div class="field"><label for="vBaustein">Baustein einfügen</label><select class="input" id="vBaustein"><option value="">bitte wählen</option>
+        ${bausteine.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></div>` : ''}
+      <textarea class="input" id="vKond" rows="5" placeholder="Zum Beispiel: Der Fotograf darf die Bilder als Portfolio-Arbeit nutzen, solange ...">${esc(d.konditionen || '')}</textarea>
+      <p class="small"><a href="#/vertragsvorlagen">Bausteine verwalten</a></p></div>`}
     <div class="card hidden${lesen ? ' nicht-drucken' : ''}" id="vTextKarte"><h2>Text dieses Vertrags</h2>
       <p class="muted small">Gilt nur für diesen Vertrag, die Vorlage bleibt gleich. Schreibweise: "## Überschrift", "- Punkt", "[ ]" Kästchen, "{{Feld}}", "{{Unterschrift: Rolle}}", "{{Unterschrift?: Rolle}}" freiwillig.</p>
       <textarea class="input v-text" id="vText" rows="16">${esc(d.text)}</textarea></div>
@@ -2152,11 +2172,20 @@ App.pages.vertrag = async (view, id, modus) => {
   }
   vFelderKoppeln($('#vDok'));
   const speichern = async () => {
-    const r = await api('vertragsdokumente/' + d.id, 'PUT', { text: $('#vText').value, werte: vWerte($('#vDok')) });
+    const r = await api('vertragsdokumente/' + d.id, 'PUT', { text: $('#vText').value, konditionen: $('#vKond').value, werte: vWerte($('#vDok')) });
     Object.assign(d, r);
     return r;
   };
   $('#vText').addEventListener('input', () => { clearTimeout(zeichnen._t); zeichnen._t = setTimeout(zeichnen, 400); });
+  $('#vKond').addEventListener('input', () => { clearTimeout(zeichnen._t); zeichnen._t = setTimeout(zeichnen, 400); });
+  $('#vBaustein')?.addEventListener('change', (ev) => {
+    const b = byId(bausteine, ev.target.value);
+    if (!b) return;
+    const k = $('#vKond');
+    k.value = k.value.trim() ? k.value.replace(/\s*$/, '') + '\n' + b.text : b.text;
+    ev.target.value = '';
+    zeichnen();
+  });
   $('#vTextAn').addEventListener('click', () => $('#vTextKarte').classList.toggle('hidden'));
   $('#vSpeichern').addEventListener('click', async () => { try { await speichern(); toast('Gespeichert'); } catch (e) { toast(e.message); } });
   $('#vUnterschreiben').addEventListener('click', async () => { try { await speichern(); location.hash = '#/unterschreiben/' + d.id; } catch (e) { toast(e.message); } });
@@ -2249,7 +2278,7 @@ App.pages.unterschreiben = async (view, id) => {
   if (d.status !== 'Entwurf') { location.hash = '#/vertrag/' + d.id; return; }
   document.body.classList.add('kiosk');
   const werte = JSON.parse(d.werte || '{}');
-  const bloecke = vParse(d.text);
+  const bloecke = vParse(vMitKonditionen(d.text, d.konditionen));
   const pads = {};
   const sigHtml = (rolle, pflicht) => vIstFotograf(rolle)
     ? `<div class="v-sig fertig"><img src="/api/unterschrift" alt="Unterschrift ${esc(rolle)}" class="v-sigbild"><div class="small">Unterschrift ${esc(rolle)}</div></div>`
@@ -2306,6 +2335,22 @@ App.pages.vertragsvorlagen = async (view) => {
     <div class="card"><table class="tbl"><tbody>${vorlagen.map(v => `<tr${v.aktiv ? '' : ' class="muted"'}><td><button type="button" class="linkbtn" data-vv="${v.id}"><b>${esc(v.name)}</b></button>
       <br><span class="muted small">${esc(v.art || '')} · Version ${v.version}</span></td>
       <td class="muted small">${vParse(v.text).filter(b => b.t === 'sig').map(b => esc(b.rolle)).join(', ')}</td></tr>`).join('')}</tbody></table></div>`;
+  const bausteine = await api('vertrag_bausteine');
+  const bFelder = [
+    { key: 'name', label: 'Name (zum Beispiel Portfolio-Nutzung)', required: true, full: true },
+    { key: 'text', label: 'Text', type: 'textarea', full: true },
+    { key: 'sort', label: 'Reihenfolge', type: 'number' },
+  ];
+  view.insertAdjacentHTML('beforeend', `<div class="card" id="bsKarte"><h2>Bausteine für eigene Konditionen</h2>
+    <p class="muted small">Wiederkehrende Absprachen, die sich im Vertrag unter "Eigene Konditionen" mit einem Klick einfügen lassen.</p>
+    ${bausteine.length ? `<ul class="kontakte">${bausteine.map(b => `<li><button type="button" class="linkbtn" data-bs="${b.id}"><b>${esc(b.name)}</b></button>
+      <br><span class="muted small">${esc((b.text || '').slice(0, 120))}${(b.text || '').length > 120 ? ' ...' : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Noch keine Bausteine.</p>'}
+    <button type="button" class="btn sm" id="bsNeu">Baustein anlegen</button></div>`);
+  $('#bsNeu').addEventListener('click', () => editRecord('vertrag_bausteine', 'Baustein anlegen', bFelder, {}));
+  $('#bsKarte').addEventListener('click', (ev) => {
+    const bid = ev.target.closest('button')?.dataset.bs;
+    if (bid) editRecord('vertrag_bausteine', 'Baustein bearbeiten', bFelder, byId(bausteine, bid));
+  });
   $('#vvNeu').addEventListener('click', () => editRecord('vertragsvorlagen', 'Vorlage anlegen', felder, { text: '# Titel\n\nText\n\n{{Unterschrift: Fotograf}}\n\n{{Unterschrift: Kunde}}\n' }));
   view.addEventListener('click', (ev) => {
     const vid = ev.target.closest('button')?.dataset.vv;

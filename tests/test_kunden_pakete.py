@@ -6,6 +6,7 @@ import threading
 import unittest
 
 from test_phase1 import Client, server
+from test_vertraege_digital import BILD
 
 
 class KundenPakete(unittest.TestCase):
@@ -104,6 +105,21 @@ class KundenPakete(unittest.TestCase):
                      text="# Angepasst\nHonorar: {{Honorar}} €\n{{Unterschrift: Auftraggeber}}", werte={"felder": {"Honorar": "250"}, "haken": {"1": True}})
         self.assertEqual((d["text"].splitlines()[0], json.loads(d["werte"])["felder"]["Honorar"], d["status"]), ("# Angepasst", "250", "Entwurf"))
 
+
+    def test_eigene_konditionen(self):
+        b = self.neu("vertrag_bausteine", name="Portfolio", text="Der Fotograf darf die Bilder als Portfolio nutzen.")
+        self.assertEqual(self.c.req("POST", "/api/vertrag_bausteine", {"name": "leer"})[0], 400)
+        k = self.neu("kunden", name="Kond e.V.", typ="Verein")
+        v = {x["art"]: x for x in self.c.req("GET", "/api/vertragsvorlagen")[1]}
+        d = self.neu("vertragsdokumente", vorlage_id=v["Einwilligungs- und Nutzungsvereinbarung"]["id"], kunde_id=k["id"])
+        self.c.req("PUT", f"/api/vertragsdokumente/{d['id']}", {"konditionen": b["text"] + "\n- solange {{nichts}} [ ] widerrufen ist"})
+        self.c.req("PUT", "/api/unterschrift", {"bild": BILD})
+        st, r, _ = self.c.req("POST", f"/api/vertragsdokumente/{d['id']}/abschluss", {"unterschriften": {"Verein": {"name": "Max Vorstand", "bild": BILD}}})
+        self.assertEqual(st, 200, r)
+        self.assertIn("## Besondere Vereinbarungen\nDer Fotograf darf die Bilder als Portfolio nutzen.\n- solange ((nichts)) ( ) widerrufen ist", r["text"])
+        self.assertEqual(r["konditionen"], "")
+        self.assertLess(r["text"].index("Besondere Vereinbarungen"), r["text"].index("{{Unterschrift"))
+        self.assertTrue(self.c.req("GET", f"/api/vertragsdokumente/{d['id']}/pruefen")[1]["ok"])   # Prüfsumme deckt die Konditionen ab
 
     def test_entwurf_als_pdf(self):
         k = self.neu("kunden", name="PDF e.V.", typ="Verein", strasse="Hafenweg", hausnummer="7")
