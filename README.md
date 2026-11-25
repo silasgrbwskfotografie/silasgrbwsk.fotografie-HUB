@@ -63,6 +63,16 @@ und dem Kunden das Tablet geben. Er füllt offene Felder aus und unterschreibt m
 einmal unter Einstellungen, sie wird bei den Rollen Fotograf und Künstler eingesetzt. Danach entsteht ein unveränderliches PDF mit
 Abschlussprotokoll und Prüfsumme (SHA-256), es liegt unter Verträge beim Kunden und lässt sich per Mail verschicken.
 Die Vorlagen stammen aus `vorlagen/` (Schreibweise in `vorlagen/LIESMICH.md`) und sind im Tool unter Vorlagen bearbeiten änderbar.
+Neue Dateien in `vorlagen/` kommen beim nächsten Start dazu (jede Datei genau einmal, danach gilt die Fassung im Tool).
+Der Eventvertrag (`10_Eventshooting.txt`) ist ein Entwurf aus den vorhandenen Klauseln: Stellen mit [PRÜFEN] vor dem ersten Einsatz prüfen.
+
+## Shooting-Planung
+
+Zu jedem Auftrag gibt es eine Planung (Knopf "Neues Shooting planen" unter Aufträge oder die Karte auf der Auftragsseite): Shooting-Art,
+Treffpunkt, Ablauf mit Uhrzeiten, Motivliste, beteiligte Personen und Packliste (Vorlagen je Art unter Einstellungen). Die Planung speichert
+sich beim Tippen. Aus Shooting-Art und Personen ergibt sich, welche Verträge nötig sind (zum Beispiel Event: Eventvertrag und
+Datenschutzinformation, je Model ein Model-Release, je Location-Eigentümer ein Property-Release). "Fehlende Verträge vorbereiten"
+legt die angehakten als Entwurf an, vorausgefüllt aus Auftrag, Kunde und Person; eine weitere Vorlage lässt sich dazunehmen.
 
 ## Sicherung
 

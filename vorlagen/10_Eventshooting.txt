@@ -1,0 +1,110 @@
+Art: Eventshooting
+
+# SHOOTINGVERTRAG FÜR EVENTS & EINWILLIGUNG ZUR BILDNUTZUNG
+
+ENTWURF [PRÜFEN]: Zusammengestellt aus den Klauseln des Shootingvertrags, der Einwilligungs- und Nutzungsvereinbarung (Sportfotografie) und des Vertrags Firmenshooting. Stellen mit [PRÜFEN] sind neu formuliert oder angepasst und vor der Nutzung zu prüfen; danach die Markierungen in der Vorlage entfernen.
+
+## zwischen
+{{Fotograf Firma}}
+{{Fotograf Name}}
+{{Fotograf Straße}}, {{Fotograf PLZ Ort}}
+Tel. {{Fotograf Telefon}}
+{{Fotograf E-Mail}}
+(im Folgenden „Fotograf“)
+
+## und dem Auftraggeber (Veranstalter)
+Name / Firma / Verein: {{Kunde}}
+Ansprechpartner: {{Ansprechpartner}}
+Straße + Hausnummer: {{Straße + Hausnummer}}
+PLZ / Ort: {{PLZ Ort}}
+Tel. / E-Mail: {{Kunde Telefon}} / {{Kunde E-Mail}}
+(im Folgenden „Auftraggeber“)
+
+## §1 Vertragsgegenstand
+Der Fotograf erstellt im Rahmen der folgenden Veranstaltung Foto- und/oder Videoaufnahmen, auf denen Gäste, Mitglieder, Mitarbeiter, Veranstaltungsbeteiligte sowie gegebenenfalls Zuschauer erkennbar sein können. [PRÜFEN: zusammengeführt aus Shootingvertrag §1 und Sportfotografie (1)]
+Art der Veranstaltung: [ ] Firmen- oder Vereinsfeier [ ] private Feier [ ] öffentliche Veranstaltung [ ] Sportevent
+Veranstaltung: {{Name der Veranstaltung}}
+Datum: {{Datum}}
+Uhrzeit (von / bis): {{Uhrzeit}} / {{Ende der Begleitung}}
+Ort: {{Ort}}
+Ansprechperson vor Ort: {{Ansprechperson vor Ort}}
+Der Ablauf und besondere Programmpunkte werden vor dem Termin gemeinsam abgestimmt.
+
+## §2 Vergütung
+Honorar: {{Honorar}} €
+Anfahrt: {{Anfahrt km}} km (ab km 11) × 0,30 € = {{Anfahrt Betrag}} €
+Gesamtbetrag: {{Betrag}} €
+Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.
+Die Rechnung wird nach Lieferung der Bilder gestellt und ist innerhalb von 14 Tagen ohne Abzug zu zahlen. [ ] Es wird eine Anzahlung von {{Anzahlung in Prozent}} % bei Buchung vereinbart, die auf den Gesamtbetrag angerechnet wird.
+Mehraufwand (z. B. eine längere Begleitung als vereinbart oder weitere Bilder) wird nach Absprache gesondert berechnet. [PRÜFEN: Beispiel an Events angepasst]
+
+## §3 Leistungen des Fotografen
+- Begleitung der Veranstaltung im vereinbarten Zeitraum [PRÜFEN: neu formuliert]
+- Auswahl und Bearbeitung der Bilder
+- Lieferung von ca. {{Anzahl Bilder}} bearbeiteten Bildern
+- Lieferung als JPG in voller Auflösung (für Print) und weboptimiert (für Website und Social Media)
+- Bereitstellung über eine Online-Galerie innerhalb von {{Lieferzeit in Werktagen}} Werktagen nach der Veranstaltung; der Link ist mindestens 30 Tage aktiv
+Die Auswahl der finalen Bilder erfolgt durch den Fotografen, sofern nichts anderes vereinbart wurde. Rohdaten (RAW) und nicht ausgewählte Aufnahmen werden nicht herausgegeben.
+
+## §4 Datenschutz und Einwilligungen
+Der Auftraggeber informiert die betroffenen Personen über die Anfertigung und Nutzung der Aufnahmen und holt, soweit gesetzlich erforderlich und in seinem Verantwortungsbereich liegend, notwendige Einwilligungen gemäß DSGVO und KUG ein.
+Einwilligungen der fotografierten Personen (bitte ankreuzen):
+[ ] Die Gäste werden vorab (z. B. mit der Einladung) über die Aufnahmen informiert. [PRÜFEN: neu]
+[ ] Bei öffentlichen Veranstaltungen weist der Auftraggeber am Eingang gut sichtbar auf die Foto- und Videoaufnahmen hin. [PRÜFEN: neu]
+[ ] Für gezielte Portrait- oder Gruppenaufnahmen einzelner Personen wird deren Einwilligung vor Ort eingeholt (Model-Release bzw. Einwilligungsformular). [PRÜFEN: neu]
+Der Auftraggeber teilt vorab mit, wer nicht fotografiert werden möchte oder darf. Personen, die erkennbar nicht fotografiert werden möchten, werden nicht gezielt fotografiert. [PRÜFEN: zweiter Satz neu]
+Für die rechtskonforme Nutzung der gelieferten Bilder, insbesondere die Beachtung eines Widerrufs, ist der Auftraggeber verantwortlich.
+
+## §5 Nutzungsrechte des Auftraggebers
+Der Auftraggeber erhält nach vollständiger Zahlung ein einfaches, nicht übertragbares Nutzungsrecht an den gelieferten Bildern für:
+[ ] Social Media
+[ ] Website
+[ ] Vereins-, Unternehmens- und Veranstaltungsdokumentation
+[ ] Printmedien (z. B. Flyer, Broschüren, Plakate, Anzeigen)
+[ ] Werbung und Sponsoring im Zusammenhang mit dem Auftraggeber bzw. der Veranstaltung
+[ ] private Nutzung (z. B. Social Media, Druck)
+[ ] Sonstiges: {{Sonstige Nutzung}}
+Zuschnitt und Größenänderung sind erlaubt, weitere Bearbeitungen (z. B. Filter, Montagen) nur mit Zustimmung.
+
+## §6 Weitergabe an Dritte und Presse
+Eine Weitergabe der Aufnahmen durch den Auftraggeber an Dritte ist nur nach vorheriger Rücksprache und Zustimmung des Fotografen zulässig. Dies gilt insbesondere für Zeitungen, Presse- und Medienunternehmen, Sportportale, Sponsoren und andere Organisationen. Die Weitergabe an Dienstleister (z. B. Agentur, Druckerei) ist erlaubt, soweit sie der Umsetzung der Zwecke nach §5 dient.
+
+## §7 Nutzung durch Gäste und Teilnehmende
+Gäste und Teilnehmende dürfen ihnen zur Verfügung gestellte Aufnahmen für private und nicht kommerzielle Zwecke, insbesondere auf Social Media, verwenden. [PRÜFEN: aus Sportfotografie (6) auf Gäste übertragen]
+Eine freiwillige Nennung, z. B. „Foto: Silas Grabowski“ oder @silasgrbwsk.fotografie, ist erwünscht.
+
+## §8 Urheberbenennung
+Bei Veröffentlichungen durch den Auftraggeber ist der Fotograf im direkten Zusammenhang mit der Veröffentlichung gut sichtbar zu nennen, z. B. durch „Foto: Silas Grabowski“ oder @silasgrbwsk.fotografie. Auf der Website genügt eine Nennung im Bildnachweis oder Impressum.
+
+## §9 Wasserzeichen
+Der Fotograf darf die Aufnahmen mit einem Wasserzeichen versehen. Das Entfernen, Verändern oder Beschneiden ist grundsätzlich nicht gestattet.
+Der Auftraggeber darf das Wasserzeichen entfernen, wenn der Fotograf bei der Veröffentlichung entsprechend §8 genannt wird.
+
+## §10 Eigenwerbung des Fotografen
+Der Fotograf darf ausgewählte Bilder für sein Portfolio (Website, Social Media, Eigenwerbung) nur nutzen, wenn der Auftraggeber zustimmt und keine berechtigten Interessen der abgebildeten Personen verletzt werden. [PRÜFEN: aus Firmenshooting §6 und Sportfotografie (3) zusammengeführt]
+[ ] JA, der Auftraggeber stimmt der Nutzung für das Portfolio zu.
+[ ] NEIN, der Auftraggeber stimmt nicht zu.
+
+## §11 Urheberrecht
+Das Urheberrecht verbleibt beim Fotografen (§ 7 UrhG). Es werden nur die in §5 genannten Rechte eingeräumt.
+
+## §12 Terminverschiebung und Absage
+- Verschiebung oder Absage bis 7 Tage vor dem Termin: kostenfrei
+- Danach: {{Ausfallgebühr in Prozent}} % des vereinbarten Honorars können berechnet werden
+- Fällt der Termin durch den Fotografen aus (z. B. Krankheit), wird kostenfrei ein Ersatztermin angeboten, sofern die Veranstaltung verschoben wird; bei einem nicht verschiebbaren Termin entfällt das Honorar. Weitergehende Ansprüche bestehen nicht. [PRÜFEN: Fall der nicht verschiebbaren Veranstaltung neu]
+
+## §13 Haftung
+Der Fotograf haftet nur für Vorsatz und grobe Fahrlässigkeit. Dies gilt nicht für Schäden aus der Verletzung von Leben, Körper oder Gesundheit. Für Datenverlust durch technische Defekte haftet der Fotograf nur, soweit er diesen grob fahrlässig verursacht hat.
+
+## §14 Datenschutz
+Der Fotograf verarbeitet die Daten der fotografierten Personen (Bildaufnahmen, ggf. Name) ausschließlich zur Durchführung dieses Auftrags und im Rahmen der erteilten Einwilligungen. Die Bilder werden zur Sicherung von Nachbestellungen und Rechten archiviert und auf Wunsch des Auftraggebers oder nach Widerruf gelöscht, soweit keine gesetzlichen Aufbewahrungspflichten entgegenstehen. [PRÜFEN: aus Firmenshooting §10 auf Events übertragen]
+
+## §15 Schlussbestimmungen
+- Änderungen und Ergänzungen bedürfen der Textform (z. B. E-Mail).
+- Es gilt deutsches Recht.
+- Sollte eine Bestimmung unwirksam sein, bleibt der Vertrag im Übrigen wirksam.
+- Anlage: Datenschutzinformation
+
+{{Unterschrift: Fotograf}}
+
+{{Unterschrift: Auftraggeber}}

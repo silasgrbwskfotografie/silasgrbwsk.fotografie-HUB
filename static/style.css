@@ -318,3 +318,9 @@ body.kiosk #view{max-width:900px;margin:0 auto}
 .kiosk-ende{margin-top:14px}
 .btn.gross{font-size:17px;padding:14px 22px}
 .kiosk-danke{text-align:center;padding:40px 16px}
+
+/* Shooting-Planung */
+.pl-zeile { display: flex; gap: .4rem; align-items: center; margin-bottom: .35rem; }
+.pl-zeile input[data-k="text"] { flex: 1; min-width: 0; }
+.pl-zeile input[type="time"] { width: 6.5rem; flex: none; }
+.pl-zeile input[type="checkbox"] { width: 1.3rem; height: 1.3rem; flex: none; }

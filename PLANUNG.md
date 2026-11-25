@@ -150,6 +150,13 @@ Ob es anerkannt wird, entscheidet am Ende das Finanzamt. Vor dem Umstieg mit der
 - **Karte:** Jede Fahrt mit aufgezeichneter Strecke auf einer Karte, Kartenbibliothek lokal eingebunden. Woher die Kartenbilder kommen, ist eine offene Entscheidung (siehe offene Punkte).
 - Auswertung je Jahr und Fahrzeug: betriebliche, private und Arbeitsweg-Kilometer, Anteil in Prozent. Export als PDF und CSV.
 
+### Shooting-Planung (nach den digitalen Verträgen)
+
+- Plan je Auftrag (`shootingplaene`, eindeutig je Auftrag): Art, Treffpunkt, Ablauf `[{zeit, text}]`, Motive und Packliste `[{text, erledigt}]`, Notizen.
+- Personen je Auftrag (`shooting_personen`): Model, Mitarbeitende, Location-Eigentümer, Ansprechpartner, Gast, Begleitperson.
+- Vertragspakete je Art in `SHOOTING_ARTEN` (server.py); Vorlage ist jeweils die erste aktive mit passender Art. Verträge je Person über `vertragsdokumente.person_id`.
+- Löschen eines Auftrags nimmt Plan, Personen und Vertragsentwürfe mit; unterschriebene Verträge verhindern es wie bisher.
+
 ### Später möglich, nicht in Version 1
 
 - Erinnerungen per E-Mail oder Telegram

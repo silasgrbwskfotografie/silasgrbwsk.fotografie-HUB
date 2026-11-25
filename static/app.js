@@ -45,7 +45,7 @@ function toast(msg) {
 const TITLES = {
   start: 'Start', auftraege: 'Aufträge und Spiele', kunden: 'Kunden', zahlungen: 'Zahlungen', lieferung: 'Bildauslieferung',
   vertraege: 'Verträge und Dokumente', mail: 'Mail', kalender: 'Kalender', aufgaben: 'Aufgaben', einstellungen: 'Einstellungen',
-  sicherheit: 'Sicherheit', auftrag: 'Auftrag', vertrag: 'Vertrag', unterschreiben: 'Unterschreiben', vertragsvorlagen: 'Vertragsvorlagen', protokoll: 'Protokoll', ausgaben: 'Ausgaben und Steuer', fahrten: 'Fahrtenbuch',
+  sicherheit: 'Sicherheit', auftrag: 'Auftrag', vertrag: 'Vertrag', unterschreiben: 'Unterschreiben', vertragsvorlagen: 'Vertragsvorlagen', planung: 'Shooting-Planung', protokoll: 'Protokoll', ausgaben: 'Ausgaben und Steuer', fahrten: 'Fahrtenbuch',
 };
 const ICONS = {
   start: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
@@ -68,7 +68,7 @@ function renderTabbar() {
 async function router() {
   const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
   const page = App.pages[name] ? name : 'start';
-  const navPage = page === 'auftrag' ? 'auftraege' : ['vertrag', 'unterschreiben', 'vertragsvorlagen'].includes(page) ? 'vertraege' : page;
+  const navPage = ['auftrag', 'planung'].includes(page) ? 'auftraege' : ['vertrag', 'unterschreiben', 'vertragsvorlagen'].includes(page) ? 'vertraege' : page;
   if (page !== 'unterschreiben') document.body.classList.remove('kiosk');
   // Zwei-Faktor ist Pflicht, aber noch nicht eingerichtet: nur die Seite Sicherheit
   if (App.me.must_2fa && page !== 'sicherheit') { location.hash = '#/sicherheit'; return; }

@@ -56,7 +56,7 @@ import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.13"
+VERSION = "0.14"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -91,7 +91,8 @@ ZAHLARTEN = ("Bar", "Überweisung", "PayPal")
 KUNDEN_TYPEN = ("Verein", "Sparte", "Einzelperson")
 LINK_TYPEN = ("Picdrop", "pCloud", "Sonstiges")
 VERTRAG_ARTEN = ("Saisonvertrag", "Einwilligungs- und Nutzungsvereinbarung", "Sponsoring", "Model-Release", "TFP-Vertrag",
-                 "Property-Release", "Datenschutzinformation", "Shootingvertrag", "Firmenshooting", "Einwilligung Mitarbeitende")
+                 "Property-Release", "Datenschutzinformation", "Shootingvertrag", "Firmenshooting", "Einwilligung Mitarbeitende",
+                 "Eventshooting")
 
 TABLES = {
     # ---- Kern: der Auftrag ist der Mittelpunkt ----
@@ -248,6 +249,30 @@ TABLES = {
         "abschluss_ip": "TEXT",
         "abschluss_geraet": "TEXT",
         "vertrag_id": "INTEGER REFERENCES vertraege(id)",   # der Eintrag unter Verträge mit dem PDF
+        "person_id": "INTEGER REFERENCES shooting_personen(id)",   # Vertrag für eine Person aus der Shooting-Planung
+        "erstellt_am": "TEXT",
+        "geaendert_am": "TEXT",
+    },
+    # ---- Shooting-Planung je Auftrag ----
+    "shootingplaene": {
+        "auftrag_id": "INTEGER REFERENCES auftraege(id)",   # genau ein Plan je Auftrag (ux_shootingplan)
+        "art": "TEXT",                                   # SHOOTING_ARTEN
+        "treffpunkt": "TEXT",
+        "ablauf": "TEXT",                                # JSON [{zeit, text}]
+        "motive": "TEXT",                                # JSON [{text, erledigt}]
+        "packliste": "TEXT",                             # JSON [{text, erledigt}]
+        "notizen": "TEXT",
+        "geaendert_am": "TEXT",
+    },
+    "shooting_personen": {
+        "auftrag_id": "INTEGER REFERENCES auftraege(id)",
+        "name": "TEXT NOT NULL",
+        "rolle": "TEXT",                                 # PERSONEN_ROLLEN
+        "funktion": "TEXT",                              # zum Beispiel Abteilung bei Mitarbeitenden
+        "email": "TEXT",
+        "telefon": "TEXT",
+        "minderjaehrig": "INTEGER DEFAULT 0",
+        "notizen": "TEXT",
         "erstellt_am": "TEXT",
         "geaendert_am": "TEXT",
     },
@@ -383,6 +408,8 @@ INDEXES = (
     "CREATE INDEX IF NOT EXISTS ix_vertraege_kunde ON vertraege(kunde_id)",
     "CREATE INDEX IF NOT EXISTS ix_mail_eingang_konto ON mail_eingang(konto_id, uid)",
     "CREATE INDEX IF NOT EXISTS ix_mail_verweise_mid ON mail_verweise(message_id)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_shootingplan ON shootingplaene(auftrag_id)",
+    "CREATE INDEX IF NOT EXISTS ix_shooting_personen ON shooting_personen(auftrag_id)",
     "CREATE INDEX IF NOT EXISTS ix_termine_beginn ON termine(beginn)",
     "CREATE INDEX IF NOT EXISTS ix_ausgaben_datum ON ausgaben(datum)",
     "CREATE INDEX IF NOT EXISTS ix_fahrten_fz ON fahrten(fahrzeug_id, datum, beginn)",
@@ -499,15 +526,28 @@ def seed(conn):
                              "VALUES (?, ?, ?, ?, '', 1, ?)",
                              (p["name"], p["grundpreis_cent"], p["inkl_spieler"], p["zusatzspieler_cent"], p["sort"]))
         conn.execute("INSERT INTO settings (key, value) VALUES ('seed_pakete', ?)", (now_iso(),))
-    if not conn.execute("SELECT 1 FROM settings WHERE key='seed_vertragsvorlagen'").fetchone():
-        if not conn.execute("SELECT COUNT(*) FROM vertragsvorlagen").fetchone()[0]:
-            for i, f in enumerate(sorted(VORLAGEN_DIR.glob("*.txt")), 1):
-                kopf, _, text = f.read_text(encoding="utf-8").partition("\n\n")
-                art = kopf.split(":", 1)[1].strip() if kopf.startswith("Art:") else ""
-                name = vd.titel(vd.parse(text), f.stem)
-                conn.execute("INSERT INTO vertragsvorlagen (name, art, text, version, aktiv, sort, erstellt_am, geaendert_am) VALUES (?, ?, ?, 1, 1, ?, ?, ?)",
-                             (name, art if art in VERTRAG_ARTEN else "", text.strip() + "\n", i, now_iso(), now_iso()))
-        conn.execute("INSERT INTO settings (key, value) VALUES ('seed_vertragsvorlagen', ?)", (now_iso(),))
+    # Vertragsvorlagen aus vorlagen/*.txt: jede Datei wird genau einmal übernommen, danach gilt die Fassung im Tool
+    dateien = sorted(VORLAGEN_DIR.glob("*.txt"))
+    r = conn.execute("SELECT value FROM settings WHERE key='seed_vertragsvorlagen_dateien'").fetchone()
+    if r:
+        erledigt = set(json.loads(r["value"] or "[]"))
+    elif conn.execute("SELECT 1 FROM settings WHERE key='seed_vertragsvorlagen'").fetchone():
+        erledigt = {f.name for f in dateien if f.name[:2] <= "09"}   # Bestand von vor dieser Liste: die ersten neun sind schon da
+    else:
+        erledigt = set()
+    for f in dateien:
+        if f.name in erledigt:
+            continue
+        kopf, _, text = f.read_text(encoding="utf-8").partition("\n\n")
+        art = kopf.split(":", 1)[1].strip() if kopf.startswith("Art:") else ""
+        name = vd.titel(vd.parse(text), f.stem)
+        if not conn.execute("SELECT 1 FROM vertragsvorlagen WHERE name=?", (name,)).fetchone():
+            sort = (conn.execute("SELECT MAX(sort) FROM vertragsvorlagen").fetchone()[0] or 0) + 1
+            conn.execute("INSERT INTO vertragsvorlagen (name, art, text, version, aktiv, sort, erstellt_am, geaendert_am) VALUES (?, ?, ?, 1, 1, ?, ?, ?)",
+                         (name, art if art in VERTRAG_ARTEN else "", text.strip() + "\n", sort, now_iso(), now_iso()))
+        erledigt.add(f.name)
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_vertragsvorlagen_dateien', ?)", (json.dumps(sorted(erledigt)),))
+    conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('seed_vertragsvorlagen', ?)", (now_iso(),))
     if not conn.execute("SELECT 1 FROM settings WHERE key='seed_kategorien'").fetchone():
         if not conn.execute("SELECT COUNT(*) FROM ausgaben_kategorien").fetchone()[0]:
             for i, name in enumerate(SEED_KATEGORIEN, 1):
@@ -851,7 +891,7 @@ def twofa_reset(username):
 # ---------------------------------------------------------------------------
 API_TABLES = ("kunden", "kontakte", "pakete", "auftraege", "zahlungen", "lieferlinks", "vorlagen", "vertraege", "dokumente",
               "termine", "aufgaben", "aufgaben_vorlagen", "mailkonten", "mail_verweise", "ausgaben", "ausgaben_kategorien", "fahrzeuge", "fahrten",
-              "vertragsvorlagen", "vertragsdokumente")
+              "vertragsvorlagen", "vertragsdokumente", "shooting_personen")
 ORDER = {"kunden": "name COLLATE NOCASE, id", "kontakte": "name COLLATE NOCASE, id", "pakete": "sort, id",
          "auftraege": "datum, uhrzeit, id", "zahlungen": "auftrag_id, art = 'Zahlung', id",
          "lieferlinks": "auftrag_id, erstellt_am, id", "vorlagen": "sort, id", "vertraege": "beginn, id",
@@ -860,7 +900,8 @@ ORDER = {"kunden": "name COLLATE NOCASE, id", "kontakte": "name COLLATE NOCASE, 
          "aufgaben_vorlagen": "paket_id, sort, id", "mailkonten": "sort, id", "mail_verweise": "erstellt_am DESC, id",
          "ausgaben": "datum IS NULL DESC, datum DESC, id DESC", "ausgaben_kategorien": "sort, id",
          "fahrzeuge": "aktiv DESC, name, id", "fahrten": "datum DESC, beginn DESC, id DESC",
-         "vertragsvorlagen": "aktiv DESC, sort, name, id", "vertragsdokumente": "status = 'Unterschrieben', geaendert_am DESC, id DESC"}
+         "vertragsvorlagen": "aktiv DESC, sort, name, id", "vertragsdokumente": "status = 'Unterschrieben', geaendert_am DESC, id DESC",
+         "shooting_personen": "auftrag_id, rolle, name COLLATE NOCASE, id"}
 # Diese Felder setzt nur der Server (Preise, Fristen, Zeitstempel)
 SERVER_FIELDS = {
     "kunden": ("erstellt_am", "geaendert_am"),
@@ -875,6 +916,7 @@ SERVER_FIELDS = {
     "ausgaben": ("erstellt_am", "geaendert_am", "datei", "datei_name"),
     "fahrten": ("erfasst_am", "geaendert_am", "strecke_m", "luecken", "import_datei"),
     "vertragsvorlagen": ("erstellt_am", "geaendert_am", "version"),
+    "shooting_personen": ("erstellt_am", "geaendert_am"),
     "vertragsdokumente": ("erstellt_am", "geaendert_am", "status", "unterschriften", "pruefsumme", "abgeschlossen_am", "abschluss_ip",
                           "abschluss_geraet", "vertrag_id", "vorlage_version"),
     "auftraege": ("erstellt_am", "geaendert_am", "serie", "grundpreis_cent", "inkl_spieler", "zusatz_je_spieler_cent",
@@ -1027,6 +1069,13 @@ def check_row(conn, table, row):
             raise BadRequest("Bitte Name und Text der Vorlage eingeben.")
         if row.get("art") and row["art"] not in VERTRAG_ARTEN:
             raise BadRequest("Unbekannte Art des Vertrags.")
+    if table == "shooting_personen":
+        if not row.get("auftrag_id") or not row.get("name"):
+            raise BadRequest("Bitte Auftrag und Namen angeben.")
+        if (row.get("rolle") or "") not in PERSONEN_ROLLEN:
+            raise BadRequest("Unbekannte Rolle.")
+        if row.get("email") and not re.fullmatch(r"[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+", row["email"]):
+            raise BadRequest("Bitte eine gültige E-Mail-Adresse eingeben.")
     if table == "vertragsdokumente":
         if not row.get("kunde_id"):
             raise BadRequest("Bitte einen Kunden wählen.")
@@ -1968,7 +2017,7 @@ def werte_normal(roh):
             "haken": {str(k)[:6]: bool(v) for k, v in h.items() if str(k).isdigit()}}
 
 
-def auto_werte(conn, kunde_id, kontakt_id, auftrag_id):
+def auto_werte(conn, kunde_id, kontakt_id, auftrag_id, person_id=None):
     """Was das Tool selbst ausfüllen kann: Fotograf (Einstellungen), Kunde, Kontakt, Auftrag, heutiges Datum."""
     g = lambda k: get_setting(conn, k)  # noqa: E731
     out = {"Fotograf Name": g("fotograf_name"), "Fotograf Firma": g("fotograf_firma"), "Fotograf Straße": g("fotograf_strasse"),
@@ -1984,7 +2033,11 @@ def auto_werte(conn, kunde_id, kontakt_id, auftrag_id):
     a = conn.execute("SELECT * FROM auftraege WHERE id=?", (auftrag_id,)).fetchone() if auftrag_id else None
     if a:
         out.update({"Datum": datum_text(a["datum"]), "Ort": a["ort"] or "", "Uhrzeit": a["uhrzeit"] or "",
-                    "Betrag": eur_text(a["betrag_cent"]).replace(" €", "")})
+                    "Betrag": eur_text(a["betrag_cent"]).replace(" €", ""), "Name der Veranstaltung": a["begegnung"] or ""})
+    pe = conn.execute("SELECT * FROM shooting_personen WHERE id=?", (person_id,)).fetchone() if person_id else None
+    if pe:   # Vertrag für eine bestimmte Person: ihre Angaben statt der des Kunden
+        out.update({"Name, Vorname": pe["name"], "Kunde E-Mail": pe["email"] or "", "Kunde Telefon": pe["telefon"] or "",
+                    "Abteilung / Funktion": pe["funktion"] or ""})
     return {k: v for k, v in out.items() if v}
 
 
@@ -2010,9 +2063,90 @@ def vertrag_vorbereiten(conn, table, vals, old):
     vals["status"] = "Entwurf"
     w = werte_normal(vals.get("werte"))
     namen = vd.felder(vd.parse(vals["text"]))
-    w["felder"] = {**{k: x for k, x in auto_werte(conn, vals.get("kunde_id"), vals.get("kontakt_id"), vals.get("auftrag_id")).items() if k in namen},
+    w["felder"] = {**{k: x for k, x in auto_werte(conn, vals.get("kunde_id"), vals.get("kontakt_id"), vals.get("auftrag_id"),
+                                                    vals.get("person_id")).items() if k in namen},
                    **w["felder"]}
     vals["werte"] = json.dumps(w, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------------------
+# Shooting-Planung: je Shooting-Art die nötigen Verträge, dazu je Person in einer Rolle ein eigener Vertrag
+# ---------------------------------------------------------------------------
+SHOOTING_ARTEN = {
+    "Portrait-Shooting": {"vertraege": ["Shootingvertrag", "Datenschutzinformation"],
+                          "personen": {"Model": "Model-Release", "Location-Eigentümer": "Property-Release"}},
+    "Event": {"vertraege": ["Eventshooting", "Datenschutzinformation"],
+              "personen": {"Model": "Model-Release", "Location-Eigentümer": "Property-Release"}},
+    "TFP-Shooting": {"vertraege": ["Datenschutzinformation"],
+                     "personen": {"Model": "TFP-Vertrag", "Location-Eigentümer": "Property-Release"}},
+    "Firmenshooting": {"vertraege": ["Firmenshooting", "Datenschutzinformation"],
+                       "personen": {"Mitarbeitende": "Einwilligung Mitarbeitende", "Location-Eigentümer": "Property-Release"}},
+    "Sport / Verein": {"vertraege": ["Einwilligungs- und Nutzungsvereinbarung"], "personen": {"Model": "Model-Release"}},
+    "Sponsoring": {"vertraege": ["Sponsoring"], "personen": {}},
+}
+PERSONEN_ROLLEN = ("Model", "Mitarbeitende", "Location-Eigentümer", "Ansprechpartner", "Gast", "Begleitperson")
+PACKLISTE_VORSCHLAG = ["Kamera-Bodys", "Objektive", "Akkus geladen", "Speicherkarten leer und formatiert", "Blitz und Ersatzakkus",
+                       "Ladegerät", "Reinigungstuch", "Tablet mit Stift für die Verträge"]   # Vorschlag, in den Einstellungen je Art änderbar
+
+
+def packlisten(conn):
+    try:
+        gespeichert = json.loads(get_setting(conn, "packlisten") or "{}")
+    except ValueError:
+        gespeichert = {}
+    return {art: gespeichert.get(art, PACKLISTE_VORSCHLAG) for art in SHOOTING_ARTEN}
+
+
+def liste_normal(roh, mit_zeit=False, max_n=300):
+    out = []
+    for x in (roh if isinstance(roh, list) else [])[:max_n]:
+        if not isinstance(x, dict) or not str(x.get("text") or "").strip():
+            continue
+        e = {"text": str(x["text"]).strip()[:300]}
+        if mit_zeit:
+            z = str(x.get("zeit") or "").strip()
+            e["zeit"] = z if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", z) else ""
+        else:
+            e["erledigt"] = bool(x.get("erledigt"))
+        out.append(e)
+    return out
+
+
+def shooting_plan(conn, a):
+    """Plan zum Auftrag, beim ersten Aufruf angelegt (Art aus dem Paket geraten, Packliste aus der Vorlage)."""
+    r = conn.execute("SELECT * FROM shootingplaene WHERE auftrag_id=?", (a["id"],)).fetchone()
+    if r:
+        return r
+    paket = conn.execute("SELECT name FROM pakete WHERE id=?", (a["paket_id"],)).fetchone()
+    art = "Sport / Verein" if paket and re.search(r"spiel|sport", paket["name"], re.I) else "Portrait-Shooting"
+    pack = [{"text": t, "erledigt": False} for t in packlisten(conn)[art]]
+    conn.execute("INSERT INTO shootingplaene (auftrag_id, art, treffpunkt, ablauf, motive, packliste, notizen, geaendert_am) VALUES (?, ?, ?, '[]', '[]', ?, '', ?)",
+                 (a["id"], art, a["ort"] or "", json.dumps(pack, ensure_ascii=False), now_iso()))
+    return conn.execute("SELECT * FROM shootingplaene WHERE auftrag_id=?", (a["id"],)).fetchone()
+
+
+def vorlage_fuer(conn, art):
+    return conn.execute("SELECT id, name FROM vertragsvorlagen WHERE art=? AND IFNULL(aktiv, 1)=1 ORDER BY sort, id LIMIT 1", (art,)).fetchone()
+
+
+def benoetigte_vertraege(conn, a, plan):
+    """Welche Verträge die Shooting-Art und die eingetragenen Personen brauchen, und was davon schon vorbereitet ist."""
+    regel = SHOOTING_ARTEN.get(plan["art"], {"vertraege": [], "personen": {}})
+    docs = [row_dict(r) for r in conn.execute("SELECT d.*, v.art AS vorlage_art FROM vertragsdokumente d LEFT JOIN vertragsvorlagen v ON v.id = d.vorlage_id "
+                                              "WHERE d.auftrag_id=?", (a["id"],))]
+    out = []
+
+    def eintrag(art, person=None):
+        v = vorlage_fuer(conn, art)
+        d = next((x for x in docs if x["vorlage_art"] == art and x["person_id"] == (person["id"] if person else None)), None)
+        out.append({"art": art, "vorlage_id": v["id"] if v else None, "vorlage_name": v["name"] if v else "", "person_id": person["id"] if person else None,
+                    "person_name": person["name"] if person else "", "doc_id": d["id"] if d else None, "status": d["status"] if d else ""})
+    for art in regel["vertraege"]:
+        eintrag(art)
+    for pe in conn.execute("SELECT * FROM shooting_personen WHERE auftrag_id=? ORDER BY rolle, name, id", (a["id"],)):
+        if pe["rolle"] in regel["personen"]:
+            eintrag(regel["personen"][pe["rolle"]], pe)
+    return out
 
 
 def fotograf_unterschrift(conn):
@@ -3027,6 +3161,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_sperren(method, p[1:], user)
         if head == "vertragsdokumente" and len(p) == 3 and re.fullmatch(r"[0-9]{1,9}", p[1]) and p[2] in ("abschluss", "senden", "pruefen"):
             return self.api_vertrag(method, int(p[1]), p[2], user)
+        if head == "planung" and len(p) in (2, 3) and re.fullmatch(r"[0-9]{1,9}", p[1]):
+            return self.api_planung(method, int(p[1]), p[2] if len(p) == 3 else "", user)
+        if p == ["packlisten"]:
+            with db() as conn:
+                if method == "PUT":
+                    data = self.read_json()
+                    neu = {art: [str(t).strip()[:200] for t in (data.get(art) or []) if str(t).strip()][:100] for art in SHOOTING_ARTEN if isinstance(data.get(art), list)}
+                    set_setting(conn, "packlisten", json.dumps({**packlisten(conn), **neu}, ensure_ascii=False))
+                    audit(conn, user, "geändert", "settings", None, "Packlisten")
+                return self.send_json({"arten": list(SHOOTING_ARTEN), "listen": packlisten(conn)})
         if p == ["unterschrift"]:
             return self.api_unterschrift(method, user)
         if head == "fahrtenbuch":
@@ -3139,6 +3283,14 @@ class Handler(BaseHTTPRequestHandler):
                     conn.execute("UPDATE termine SET kunde_id=NULL WHERE kunde_id=?", (rid,))
                 if table == "pakete":
                     conn.execute("DELETE FROM aufgaben_vorlagen WHERE paket_id=?", (rid,))
+                if table == "shooting_personen":
+                    conn.execute("DELETE FROM vertragsdokumente WHERE person_id=? AND status='Entwurf'", (rid,))
+                    conn.execute("UPDATE vertragsdokumente SET person_id=NULL WHERE person_id=?", (rid,))
+                if table == "auftraege":   # Planung und Vertragsentwürfe gehören zum Auftrag; unterschriebene Verträge verhindern das Löschen
+                    conn.execute("DELETE FROM vertragsdokumente WHERE auftrag_id=? AND status='Entwurf'", (rid,))
+                    conn.execute("UPDATE vertragsdokumente SET person_id=NULL WHERE person_id IN (SELECT id FROM shooting_personen WHERE auftrag_id=?)", (rid,))
+                    conn.execute("DELETE FROM shooting_personen WHERE auftrag_id=?", (rid,))
+                    conn.execute("DELETE FROM shootingplaene WHERE auftrag_id=?", (rid,))
                 if table == "vertragsdokumente" and old["status"] != "Entwurf":
                     raise BadRequest("Unterschriebene Verträge lassen sich nicht löschen.")
                 if table == "vertraege" and conn.execute("SELECT 1 FROM vertragsdokumente WHERE vertrag_id=?", (rid,)).fetchone():
@@ -3229,6 +3381,54 @@ class Handler(BaseHTTPRequestHandler):
         with db() as conn:
             audit(conn, user, "Vertrag per Mail verschickt", "vertragsdokumente", did, titel, {"An": an, "Von": cfg["adresse"]})
         return self.send_json({"ok": True, "hinweis": hinweis})
+
+    # -- Shooting-Planung (/api/planung/<auftrag>[/vertraege]) --------------
+    def api_planung(self, method, aid, was, user):
+        with db() as conn:
+            a = conn.execute("SELECT * FROM auftraege WHERE id=?", (aid,)).fetchone()
+            if not a:
+                return self.send_json({"error": "Diesen Auftrag gibt es nicht."}, 404)
+            plan = shooting_plan(conn, a)
+            if method == "PUT" and not was:
+                data = self.read_json()
+                art = data.get("art", plan["art"])
+                if art not in SHOOTING_ARTEN:
+                    raise BadRequest("Unbekannte Shooting-Art.")
+                vals = {"art": art, "treffpunkt": str(data.get("treffpunkt", plan["treffpunkt"]) or "")[:300],
+                        "notizen": str(data.get("notizen", plan["notizen"]) or "")[:5000], "geaendert_am": now_iso()}
+                for k, mit_zeit in (("ablauf", True), ("motive", False), ("packliste", False)):
+                    if k in data:
+                        vals[k] = json.dumps(liste_normal(data[k], mit_zeit), ensure_ascii=False)
+                conn.execute(f"UPDATE shootingplaene SET {', '.join(k + '=?' for k in vals)} WHERE id=?", [*vals.values(), plan["id"]])
+                if art != plan["art"]:
+                    audit(conn, user, "geändert", "shootingplaene", plan["id"], audit_label("auftraege", a), {"Shooting-Art": [plan["art"], art]})
+                plan = shooting_plan(conn, a)
+            elif method == "POST" and was == "vertraege":   # ausgewählte Verträge als Entwurf vorbereiten
+                auswahl = self.read_json().get("auswahl")
+                if not isinstance(auswahl, list) or not auswahl:
+                    raise BadRequest("Bitte mindestens einen Vertrag auswählen.")
+                offen = {(x["vorlage_id"], x["person_id"]): x for x in benoetigte_vertraege(conn, a, plan) if not x["doc_id"] and x["vorlage_id"]}
+                neu = []
+                for w in auswahl[:100]:
+                    if not isinstance(w, dict):
+                        continue
+                    key = (w.get("vorlage_id"), w.get("person_id"))
+                    x = offen.pop(key, None)
+                    if not x:
+                        continue   # nicht nötig oder schon vorbereitet
+                    titel = None
+                    if x["person_id"]:
+                        titel = f"{x['vorlage_name']}: {x['person_name']}"
+                    neu.append(speichern(conn, "vertragsdokumente", {"vorlage_id": x["vorlage_id"], "kunde_id": a["kunde_id"], "auftrag_id": aid,
+                                                                     "person_id": x["person_id"], "titel": titel}, None, user)["id"])
+                if not neu:
+                    raise BadRequest("Diese Verträge sind schon vorbereitet.")
+            elif method != "GET" or was:
+                return self.send_json({"error": "Unbekannte Schnittstelle"}, 404)
+            personen = [row_dict(r) for r in conn.execute("SELECT * FROM shooting_personen WHERE auftrag_id=? ORDER BY rolle, name, id", (aid,))]
+            return self.send_json({"plan": {**row_dict(plan), **{k: json.loads(plan[k] or "[]") for k in ("ablauf", "motive", "packliste")}},
+                                   "personen": personen, "vertraege": benoetigte_vertraege(conn, a, plan),
+                                   "arten": {k: v for k, v in SHOOTING_ARTEN.items()}, "rollen": PERSONEN_ROLLEN})
 
     # -- Eigene Unterschrift (/api/unterschrift): einmal hinterlegen, wird bei Rolle Fotograf/Künstler eingesetzt --
     def api_unterschrift(self, method, user):

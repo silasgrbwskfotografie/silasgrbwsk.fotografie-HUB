@@ -223,7 +223,7 @@ function auftragDialog(a, d, opts = {}) {
 App.pages.auftraege = async (view) => {
   const [auftraege, kunden, pakete] = await Promise.all([api('auftraege'), api('kunden'), api('pakete')]);
   view.innerHTML = head('Aufträge und Spiele')
-    + `<div class="toolbar"><button class="btn primary" id="aNeu">Auftrag anlegen</button><button class="btn" id="aSerie">Serie anlegen</button>
+    + `<div class="toolbar"><button class="btn primary" id="aNeu">Auftrag anlegen</button><button class="btn" id="aSerie">Serie anlegen</button><button class="btn" id="aShoot">Neues Shooting planen</button>
       <select class="input" id="aKunde" aria-label="Kunde"><option value="">Alle Kunden</option>${kunden.map(k => `<option value="${k.id}"${String(k.id) === Filter.aKunde ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>
       <select class="input" id="aStatus" aria-label="Status"><option value="">Jeder Status</option>${STATUS_AUFTRAG.map(x => `<option${x === Filter.aStatus ? ' selected' : ''}>${x}</option>`).join('')}</select>
       <label class="check">von <input class="input" type="date" id="aVon" value="${esc(Filter.aVon)}"></label>
@@ -253,6 +253,8 @@ App.pages.auftraege = async (view) => {
   $('#aNeu').addEventListener('click', () => auftragDialog({}, { auftraege, kunden, pakete },
     { danach: (was, r) => { location.hash = '#/auftrag/' + r.id; } }));
   $('#aSerie').addEventListener('click', () => serieDialog(kunden, pakete, auftraege));
+  $('#aShoot').addEventListener('click', () => auftragDialog({}, { auftraege, kunden, pakete },
+    { titel: 'Neues Shooting planen', danach: (was, r) => { location.hash = '#/planung/' + r.id; } }));
   ['aKunde', 'aStatus', 'aVon', 'aBis'].forEach(key =>
     $('#' + key).addEventListener('change', (ev) => { Filter[key] = ev.target.value; draw(); }));
   $('#aArchiv').addEventListener('change', (ev) => { Filter.aArchiv = ev.target.checked; draw(); });
@@ -312,7 +314,9 @@ App.pages.auftrag = async (view, id) => {
         <button type="button" class="btn sm" id="lNeu">Link hinzufügen</button></div>
       <div class="card"><h2>Aufgaben</h2><div id="tListe">${aufgabenListe(aufgaben)}</div>
         <button type="button" class="btn sm" id="tNeu">Aufgabe hinzufügen</button></div>
+      <div class="card" id="plKarte"></div>
     </div>`;
+  planungKarte($('#plKarte'), a);
   const d = { auftraege, kunden, pakete };
   aufgabenBinden($('#tListe'), aufgaben, kunden, auftraege);
   $('#tNeu').addEventListener('click', () => aufgabeDialog({ auftrag_id: a.id, kunde_id: a.kunde_id }, kunden, auftraege));
@@ -589,11 +593,13 @@ App.pages.einstellungen = async (view) => {
       <div class="card" id="avCard"></div>
       <div class="card" id="mkCard"></div>
       <div class="card" id="fgCard"></div>
+      <div class="card" id="pkCard"></div>
     </div>`;
   pushKarte($('#pushCard'));
   vorlagenKarte($('#avCard'), pakete);
   mailkontenKarte($('#mkCard'));
   fotografKarte($('#fgCard'), s);
+  packlistenKarte($('#pkCard'));
   $('#sichNeu').addEventListener('click', async () => {
     try { await api('sicherungen', 'POST', {}); toast('Sicherung erstellt'); router(); } catch (e) { toast(e.message); }
   });
@@ -629,7 +635,7 @@ const groesse = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + 
 
 /* ---------- Verträge und Dokumente ---------- */
 const VERTRAG_ARTEN = ['Saisonvertrag', 'Einwilligungs- und Nutzungsvereinbarung', 'Sponsoring', 'Model-Release', 'TFP-Vertrag', 'Property-Release',
-  'Datenschutzinformation', 'Shootingvertrag', 'Firmenshooting', 'Einwilligung Mitarbeitende'];
+  'Datenschutzinformation', 'Shootingvertrag', 'Firmenshooting', 'Einwilligung Mitarbeitende', 'Eventshooting'];
 function fristBadge(v) {
   if (!v.kuendigen_bis) return '';
   const n = tageBis(v.kuendigen_bis);
@@ -2024,3 +2030,201 @@ setTimeout(installHinweis, 4000);
 setTimeout(badgeSync, 1500);
 setInterval(badgeSync, 60000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') badgeSync(); });
+
+
+/* ---------- Shooting-Planung je Auftrag (#/planung/<auftrag>) ----------
+   Ablauf, Motive, Packliste und Plan speichern sich beim Tippen von selbst; Personen und Verträge über eigene Dialoge */
+const PL_STATUS = { Entwurf: 'warn', Unterschrieben: 'ok' };
+
+function plZeilen(liste, mitZeit) {
+  return liste.map((x, i) => `<div class="pl-zeile" data-i="${i}">
+    ${mitZeit ? `<input class="input sm" type="time" data-k="zeit" value="${esc(x.zeit || '')}" aria-label="Uhrzeit">`
+      : `<input type="checkbox" data-k="erledigt"${x.erledigt ? ' checked' : ''} aria-label="erledigt">`}
+    <input class="input sm" data-k="text" value="${esc(x.text)}" aria-label="Text">
+    <button type="button" class="btn sm" data-weg="${i}" aria-label="Zeile entfernen">×</button></div>`).join('');
+}
+
+App.pages.planung = async (view, id) => {
+  const aid = Number(id);
+  const [a, kunden, r, vorlagen, docs, pl] = await Promise.all([api('auftraege/' + aid), api('kunden'), api('planung/' + aid),
+    api('vertragsvorlagen'), api('vertragsdokumente'), api('packlisten')]);
+  const plan = r.plan;
+  const kunde = byId(kunden, a.kunde_id) || {};
+  const bekannt = new Set(r.vertraege.map(x => x.doc_id).filter(Boolean));
+  const weitere = docs.filter(d => d.auftrag_id === aid && !bekannt.has(d.id));
+  const fehlend = r.vertraege.filter(x => !x.doc_id);
+  const vZeile = (titel, sub, d) => `<tr><td><b>${esc(titel)}</b>${sub ? `<br><span class="muted small">${esc(sub)}</span>` : ''}</td>
+    <td>${d ? `<span class="badge ${PL_STATUS[d.status] || 'plain'}">${esc(d.status)}</span>` : '<span class="badge bad">fehlt</span>'}</td>
+    <td>${d ? `<a class="btn sm" href="#/vertrag/${d.id}">Öffnen</a>` : ''}</td></tr>`;
+  view.innerHTML = head('Shooting-Planung', `${a.begegnung || 'Auftrag ohne Titel'} · ${datum(a.datum)}${a.uhrzeit ? ', ' + a.uhrzeit + ' Uhr' : ''} · ${kunde.name || ''}`)
+    + `<div class="toolbar"><a class="btn" href="#/auftrag/${aid}">Zum Auftrag</a><span class="muted small" id="plStand">Änderungen speichern sich selbst.</span></div>
+    <div class="grid g2">
+      <div class="card"><h2>Shooting</h2>
+        <div class="field"><label for="pl_art">Shooting-Art</label><select class="input" id="pl_art">${Object.keys(r.arten).map(x =>
+          `<option${x === plan.art ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+        <div class="field"><label for="pl_treff">Treffpunkt</label><input class="input" id="pl_treff" value="${esc(plan.treffpunkt || '')}"></div>
+        <div class="field"><label for="pl_notiz">Notizen</label><textarea class="input" id="pl_notiz" rows="3">${esc(plan.notizen || '')}</textarea></div></div>
+      <div class="card"><h2>Verträge</h2>
+        <table class="tbl"><tbody>${r.vertraege.map(x => vZeile(x.vorlage_name || x.art, x.person_name ? 'für ' + x.person_name : '',
+          x.doc_id && { id: x.doc_id, status: x.status })).join('')}
+          ${weitere.map(d => vZeile(d.titel, 'zusätzlich', d)).join('')}</tbody></table>
+        ${r.vertraege.some(x => !x.vorlage_id) ? '<p class="warnline small">Für eine Vertragsart gibt es keine aktive Vorlage. Bitte unter Vertragsvorlagen prüfen.</p>' : ''}
+        <button type="button" class="btn sm primary" id="plVorb">${fehlend.length ? 'Fehlende Verträge vorbereiten' : 'Weiteren Vertrag vorbereiten'}</button>
+        <p class="muted small">Welche Verträge nötig sind, richtet sich nach der Shooting-Art und den Personen (Model, Mitarbeitende, Location-Eigentümer).</p></div>
+      <div class="card"><h2>Ablauf und Zeitplan</h2><div id="plAblauf"></div><button type="button" class="btn sm" data-neu="ablauf">Programmpunkt hinzufügen</button></div>
+      <div class="card"><h2>Motivliste</h2><div id="plMotive"></div><button type="button" class="btn sm" data-neu="motive">Motiv hinzufügen</button></div>
+      <div class="card"><h2>Beteiligte Personen</h2><div id="plPers">${r.personen.map(p => `<div class="link-zeile"><div class="row-head"><b>${esc(p.name)}</b>
+          <span class="badge plain">${esc(p.rolle || '')}</span>${p.minderjaehrig ? '<span class="badge warn">minderjährig</span>' : ''}</div>
+          <span class="muted small">${[p.funktion, p.telefon, p.email].filter(Boolean).map(esc).join(' · ')}</span>
+          <div class="btn-row"><button type="button" class="btn sm" data-person="${p.id}">Bearbeiten</button></div></div>`).join('')
+          || '<p class="muted">Noch niemand eingetragen.</p>'}</div>
+        ${r.personen.some(p => p.minderjaehrig) ? '<p class="warnline small">Bei Minderjährigen unterschreiben die Erziehungsberechtigten mit.</p>' : ''}
+        <button type="button" class="btn sm" id="plPNeu">Person hinzufügen</button></div>
+      <div class="card"><h2>Packliste</h2><div id="plPack"></div>
+        <div class="btn-row"><button type="button" class="btn sm" data-neu="packliste">Eintrag hinzufügen</button>
+          <button type="button" class="btn sm" id="plPackV">Aus Vorlage füllen</button></div></div>
+    </div>`;
+
+  // Listen: der Stand liegt in plan, jede Änderung schreibt verzögert zurück
+  const boxen = { ablauf: '#plAblauf', motive: '#plMotive', packliste: '#plPack' };
+  const zeichnen = k => { $(boxen[k]).innerHTML = plZeilen(plan[k], k === 'ablauf') || '<p class="muted small">Noch leer.</p>'; };
+  Object.keys(boxen).forEach(zeichnen);
+  let timer;
+  const speichern = async () => {
+    clearTimeout(timer);
+    timer = null;
+    try {
+      await api('planung/' + aid, 'PUT', { art: $('#pl_art').value, treffpunkt: $('#pl_treff').value, notizen: $('#pl_notiz').value,
+        ablauf: plan.ablauf, motive: plan.motive, packliste: plan.packliste });
+      $('#plStand').textContent = 'Gespeichert ' + new Date().toTimeString().slice(0, 5) + ' Uhr';
+    } catch (e) { toast(e.message); }
+  };
+  const bald = () => { clearTimeout(timer); $('#plStand').textContent = 'Wird gespeichert ...'; timer = setTimeout(speichern, 800); };
+  const vorher = async () => { if (timer) await speichern(); };   // vor Dialogen und Seitenwechsel nichts verlieren
+  window.addEventListener('hashchange', vorher, { once: true });
+  for (const k of Object.keys(boxen)) {
+    const box = $(boxen[k]);
+    box.addEventListener('input', (ev) => {
+      const z = ev.target.closest('.pl-zeile');
+      if (!z) return;
+      const key = ev.target.dataset.k;
+      plan[k][z.dataset.i][key] = key === 'erledigt' ? ev.target.checked : ev.target.value;
+      bald();
+    });
+    box.addEventListener('click', (ev) => {
+      const i = ev.target.dataset.weg;
+      if (i === undefined) return;
+      plan[k].splice(Number(i), 1);
+      zeichnen(k);
+      bald();
+    });
+  }
+  view.addEventListener('click', (ev) => {
+    const k = ev.target.dataset.neu;
+    if (!k) return;
+    plan[k].push(k === 'ablauf' ? { zeit: '', text: '' } : { text: '', erledigt: false });
+    zeichnen(k);
+    $(boxen[k] + ' .pl-zeile:last-child input[data-k="text"]').focus();
+  });
+  ['pl_treff', 'pl_notiz'].forEach(x => $('#' + x).addEventListener('input', bald));
+  $('#pl_art').addEventListener('change', async () => { await speichern(); router(); });   // andere Art, andere Verträge
+  $('#plPackV').addEventListener('click', () => {
+    const da = new Set(plan.packliste.map(x => x.text.toLowerCase()));
+    const neu = (pl.listen[$('#pl_art').value] || []).filter(t => !da.has(t.toLowerCase()));
+    if (!neu.length) return toast('Alles aus der Vorlage steht schon auf der Liste.');
+    plan.packliste.push(...neu.map(text => ({ text, erledigt: false })));
+    zeichnen('packliste');
+    bald();
+  });
+
+  const personFelder = [
+    { key: 'name', label: 'Name', required: true },
+    { key: 'rolle', label: 'Rolle', type: 'select', options: r.rollen.map(x => [x, x]), def: 'Model' },
+    { key: 'funktion', label: 'Abteilung / Funktion' },
+    { key: 'telefon', label: 'Telefon', type: 'tel' },
+    { key: 'email', label: 'E-Mail', type: 'email' },
+    { key: 'minderjaehrig', label: 'Minderjährig', type: 'check' },
+    { key: 'notizen', label: 'Notizen', type: 'textarea', full: true },
+  ];
+  $('#plPNeu').addEventListener('click', async () => { await vorher(); editRecord('shooting_personen', 'Person hinzufügen', personFelder, {}, { fix: { auftrag_id: aid } }); });
+  $('#plPers').addEventListener('click', async (ev) => {
+    const pid = ev.target.dataset.person;
+    if (!pid) return;
+    await vorher();
+    editRecord('shooting_personen', 'Person bearbeiten', personFelder, byId(r.personen, pid),
+      { extra: '<p class="muted small">Löschen nimmt noch nicht unterschriebene Verträge dieser Person mit.</p>' });
+  });
+  $('#plVorb').addEventListener('click', async () => { await vorher(); vertraegeVorbereiten(a, fehlend, vorlagen.filter(v => v.aktiv !== 0), r.personen); });
+};
+
+/* Auswahl der Verträge: die nötigen sind angehakt, dazu auf Wunsch eine weitere Vorlage (für den Kunden oder eine Person) */
+function vertraegeVorbereiten(a, fehlend, vorlagen, personen) {
+  const dlg = $('#modal');
+  dlg.innerHTML = `<form class="modal-box"><h2>Verträge vorbereiten</h2>
+    ${fehlend.length ? fehlend.map((x, i) => `<label class="check"><input type="checkbox" name="v${i}"${x.vorlage_id ? ' checked' : ' disabled'}>
+      ${esc(x.vorlage_name || x.art)}${x.person_name ? ' für ' + esc(x.person_name) : ''}${x.vorlage_id ? '' : ' <span class="muted small">(keine Vorlage)</span>'}</label>`).join('')
+      : '<p class="muted">Alle nötigen Verträge sind schon vorbereitet.</p>'}
+    <div class="form-grid"><div class="field"><label for="vv_extra">Zusätzlich</label><select class="input" id="vv_extra"><option value="">keine weitere Vorlage</option>
+      ${vorlagen.map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="vv_person">für</label><select class="input" id="vv_person"><option value="">den Kunden</option>
+      ${personen.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div></div>
+    <p class="muted small">Die Verträge entstehen als Entwurf, vorausgefüllt aus Auftrag, Kunde und Person. Unterschrieben wird danach im Vertrag.</p>
+    <div class="modal-foot"><span></span><span class="btn-row"><button type="button" class="btn" id="vv_zu">Abbrechen</button>
+      <button class="btn primary">Vorbereiten</button></span></div></form>`;
+  $('#vv_zu').addEventListener('click', () => dlg.close());
+  $('form', dlg).addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = ev.target;
+    const auswahl = fehlend.filter((x, i) => f.elements['v' + i]?.checked).map(x => ({ vorlage_id: x.vorlage_id, person_id: x.person_id }));
+    const extra = Number($('#vv_extra').value);
+    if (!auswahl.length && !extra) return toast('Bitte mindestens einen Vertrag auswählen.');
+    try {
+      if (auswahl.length) await api(`planung/${a.id}/vertraege`, 'POST', { auswahl });
+      if (extra) {
+        const pid = Number($('#vv_person').value) || null;
+        const p = byId(personen, pid);
+        await api('vertragsdokumente', 'POST', { vorlage_id: extra, kunde_id: a.kunde_id, auftrag_id: a.id, person_id: pid,
+          titel: p ? `${byId(vorlagen, extra).name}: ${p.name}` : null });
+      }
+      dlg.close();
+      toast('Verträge vorbereitet');
+      router();
+    } catch (e) { toast(e.message); }
+  });
+  dlg.showModal();
+}
+
+/* Kurzfassung auf der Auftragsseite */
+async function planungKarte(box, a) {
+  try {
+    const r = await api('planung/' + a.id);
+    const n = r.vertraege.length, da = r.vertraege.filter(x => x.doc_id).length, fertig = r.vertraege.filter(x => x.status === 'Unterschrieben').length;
+    box.innerHTML = `<h2>Shooting-Planung</h2><p><b>${esc(r.plan.art)}</b>${r.plan.treffpunkt ? ' · Treffpunkt ' + esc(r.plan.treffpunkt) : ''}</p>
+      <p class="small">${r.plan.ablauf.length} Programmpunkte · ${r.plan.motive.length} Motive · ${r.personen.length} Personen ·
+        Packliste ${r.plan.packliste.filter(x => x.erledigt).length} von ${r.plan.packliste.length}</p>
+      <p class="small">Verträge: ${da} von ${n} vorbereitet, ${fertig} unterschrieben
+        ${da < n ? '<span class="badge bad">fehlen noch</span>' : n ? '<span class="badge ok">vollständig</span>' : ''}</p>
+      <a class="btn sm primary" href="#/planung/${a.id}">Planung öffnen</a>`;
+  } catch (e) { box.innerHTML = `<h2>Shooting-Planung</h2><p class="muted">${esc(e.message)}</p>`; }
+}
+
+/* Einstellungen: Packlisten-Vorlagen je Shooting-Art, ein Eintrag je Zeile */
+async function packlistenKarte(box) {
+  const r = await api('packlisten');
+  box.innerHTML = `<h2>Packlisten-Vorlagen</h2><form><div class="field"><label for="pk_art">Shooting-Art</label>
+    <select class="input" id="pk_art">${r.arten.map(x => `<option>${esc(x)}</option>`).join('')}</select></div>
+    <div class="field"><label for="pk_text">Ein Eintrag je Zeile</label><textarea class="input" id="pk_text" rows="8"></textarea></div>
+    <button class="btn primary">Speichern</button></form>`;
+  const fuellen = () => { $('#pk_text', box).value = (r.listen[$('#pk_art', box).value] || []).join('\n'); };
+  $('#pk_art', box).addEventListener('change', fuellen);
+  fuellen();
+  $('form', box).addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const art = $('#pk_art', box).value;
+    try {
+      r.listen = (await api('packlisten', 'PUT', { [art]: $('#pk_text', box).value.split('\n') })).listen;
+      fuellen();
+      toast('Packliste gespeichert');
+    } catch (e) { toast(e.message); }
+  });
+}

@@ -66,7 +66,7 @@ class Digital(unittest.TestCase):
     def test_vorlagen_aus_den_dateien(self):
         self.assertEqual(sorted(self.vorlagen), sorted(["Model-Release", "TFP-Vertrag", "Property-Release", "Datenschutzinformation",
                                                         "Einwilligungs- und Nutzungsvereinbarung", "Shootingvertrag", "Sponsoring",
-                                                        "Firmenshooting", "Einwilligung Mitarbeitende"]))
+                                                        "Firmenshooting", "Einwilligung Mitarbeitende", "Eventshooting"]))
         self.assertIn("{{Unterschrift: Kundin / Model}}", self.vorlagen["Shootingvertrag"]["text"])
         self.assertEqual(self.vorlagen["Shootingvertrag"]["name"], "SHOOTINGVERTRAG & EINWILLIGUNG ZUR BILDNUTZUNG")
 
