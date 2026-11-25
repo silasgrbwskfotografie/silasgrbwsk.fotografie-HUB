@@ -303,12 +303,13 @@ def vertrag_pdf(text, werte, haken, sigs, kopf, protokoll, logo=None):
             s.absatz(b["teile"], 10, werte=werte, haken=haken, abstand=2)
         elif b["t"] == "sig":
             s.unterschrift(b["rolle"], sigs.get(b["rolle"]))
-    s.platz(60 + 13 * len(protokoll))
-    s.y -= 18
-    s.pdf.linie(s.L, s.y + 8, s.pdf.B - s.R, s.y + 8, 0.4, 0.6)
-    s.absatz(["Abschlussprotokoll"], 10, True, abstand=2)
-    for k, v in protokoll:
-        s.absatz([f"{k}: ", str(v)], 8.5, abstand=0)
+    if protokoll:   # Entwürfe zum Ausdrucken haben keins
+        s.platz(60 + 13 * len(protokoll))
+        s.y -= 18
+        s.pdf.linie(s.L, s.y + 8, s.pdf.B - s.R, s.y + 8, 0.4, 0.6)
+        s.absatz(["Abschlussprotokoll"], 10, True, abstand=2)
+        for k, v in protokoll:
+            s.absatz([f"{k}: ", str(v)], 8.5, abstand=0)
     n = len(pdf.seiten)
     for i in range(n):   # Fußzeile erst jetzt, die Seitenzahl steht erst am Ende fest; jede Seite kommt reihum ans Ende, n Runden = alte Reihenfolge
         pdf.seiten.append(pdf.seiten.pop(0))

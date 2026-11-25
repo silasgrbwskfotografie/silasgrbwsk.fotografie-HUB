@@ -105,5 +105,22 @@ class KundenPakete(unittest.TestCase):
         self.assertEqual((d["text"].splitlines()[0], json.loads(d["werte"])["felder"]["Honorar"], d["status"]), ("# Angepasst", "250", "Entwurf"))
 
 
+    def test_entwurf_als_pdf(self):
+        k = self.neu("kunden", name="PDF e.V.", typ="Verein", strasse="Hafenweg", hausnummer="7")
+        v = {x["art"]: x for x in self.c.req("GET", "/api/vertragsvorlagen")[1]}
+        d = self.neu("vertragsdokumente", vorlage_id=v["Eventshooting"]["id"], kunde_id=k["id"])
+        st, pdf, r = self.c.req("GET", f"/api/vertragsdokumente/{d['id']}/pdf")
+        self.assertEqual((st, r.getheader("Content-Type")), (200, "application/pdf"))
+        self.assertTrue(pdf.startswith("%PDF"))
+        self.assertIn("attachment", r.getheader("Content-Disposition"))
+        self.assertIn("inline", self.c.req("GET", f"/api/vertragsdokumente/{d['id']}/pdf?ansehen=1")[2].getheader("Content-Disposition"))
+        self.assertEqual(Client(self.port).req("GET", f"/api/vertragsdokumente/{d['id']}/pdf")[0], 401)
+        with server.db() as conn:   # unterschriebene Verträge haben ihr eigenes PDF
+            conn.execute("UPDATE vertragsdokumente SET status='Unterschrieben' WHERE id=?", (d["id"],))
+        self.assertEqual(self.c.req("GET", f"/api/vertragsdokumente/{d['id']}/pdf")[0], 400)
+        with server.db() as conn:
+            conn.execute("UPDATE vertragsdokumente SET status='Entwurf' WHERE id=?", (d["id"],))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -304,4 +304,5 @@ async function boot() {
   window.addEventListener('hashchange', router);
   router();
 }
-boot();
+// erst starten, wenn auch pages.js geladen ist (sonst fehlen die Seiten, wenn der Server schneller antwortet als das Skript lädt)
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

@@ -2069,7 +2069,8 @@ async function digitaleVertraege(grid, kunden) {
       <td class="k-kunde">${esc(kname(d.kunde_id))}</td>
       <td class="k-status">${d.status === 'Unterschrieben' ? `<span class="badge ok">unterschrieben ${datum(d.abgeschlossen_am)}</span>` : '<span class="badge warn">Entwurf</span>'}</td>
       <td class="k-rest"><span class="btn-row"><a class="btn sm" href="#/vertrag/${d.id}/ansehen">Ansehen</a>${d.status === 'Entwurf'
-        ? `<a class="btn sm" href="#/vertrag/${d.id}">Bearbeiten</a><a class="btn sm primary" href="#/unterschreiben/${d.id}">Unterschreiben</a>`
+        ? `<a class="btn sm" href="#/vertrag/${d.id}">Bearbeiten</a><a class="btn sm" href="/api/vertragsdokumente/${d.id}/pdf">PDF</a>
+          <a class="btn sm primary" href="#/unterschreiben/${d.id}">Unterschreiben</a>`
         : `<a class="btn sm" href="/api/datei/vertraege/${d.vertrag_id}" target="_blank" rel="noopener">PDF</a>`}</span></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted small">Noch kein digitaler Vertrag. Wähle eine Vorlage und einen Kunden, dann unterschreibt der Kunde auf dem Tablet.</p>'}</div>`);
   $('#digiNeu').addEventListener('click', async () => {
@@ -2114,12 +2115,14 @@ App.pages.vertrag = async (view, id, modus) => {
         <button class="btn" id="vSenden">Per Mail senden</button><button class="btn" id="vPruefen">Prüfsumme prüfen</button>
         <button class="btn" id="vFassung" title="Der unterschriebene Vertrag bleibt unverändert">Neue Fassung erstellen</button>`
       : lesen ? `<a class="btn primary" href="#/vertrag/${d.id}">Bearbeiten</a><a class="btn" href="#/unterschreiben/${d.id}">Zum Unterschreiben</a>
-        <button class="btn" id="vDrucken">Drucken</button>`
+        <a class="btn" href="/api/vertragsdokumente/${d.id}/pdf?ansehen=1" target="_blank" rel="noopener">PDF ansehen</a>
+        <a class="btn" href="/api/vertragsdokumente/${d.id}/pdf">PDF herunterladen</a><button class="btn" id="vDrucken">Drucken</button>`
       : `<button class="btn" id="vSpeichern">Speichern</button><button class="btn" id="vAnsehen">Ansehen</button>
-        <button class="btn primary" id="vUnterschreiben">Zum Unterschreiben</button><button class="btn" id="vAngaben">Kunde und Auftrag</button>
+        <button class="btn primary" id="vUnterschreiben">Zum Unterschreiben</button><button class="btn" id="vPdf">PDF herunterladen</button>
+        <button class="btn" id="vAngaben">Kunde und Auftrag</button>
         <button class="btn" id="vTextAn">Text anpassen</button><button class="btn danger" id="vLoeschen">Entwurf löschen</button>`}</div>
     ${fertig ? `<p class="muted small">Prüfsumme SHA-256: <code class="pruef">${esc(d.pruefsumme)}</code></p>` : ''}
-    ${lesen && !fertig ? '<p class="muted small">Ansicht des Entwurfs. Leere Felder erscheinen als Linie, ändern über "Bearbeiten".</p>' : ''}
+    ${lesen && !fertig ? '<p class="muted small">Ansicht des Entwurfs. Leere Felder erscheinen als Linie, ändern über "Bearbeiten". Das PDF trägt den Vermerk "Entwurf, nicht unterschrieben" und lässt sich ausgedruckt von Hand ausfüllen und unterschreiben.</p>' : ''}
     <div class="card hidden${lesen ? ' nicht-drucken' : ''}" id="vTextKarte"><h2>Text dieses Vertrags</h2>
       <p class="muted small">Gilt nur für diesen Vertrag, die Vorlage bleibt gleich. Schreibweise: "## Überschrift", "- Punkt", "[ ]" Kästchen, "{{Feld}}", "{{Unterschrift: Rolle}}", "{{Unterschrift?: Rolle}}" freiwillig.</p>
       <textarea class="input v-text" id="vText" rows="16">${esc(d.text)}</textarea></div>
@@ -2157,6 +2160,8 @@ App.pages.vertrag = async (view, id, modus) => {
   $('#vTextAn').addEventListener('click', () => $('#vTextKarte').classList.toggle('hidden'));
   $('#vSpeichern').addEventListener('click', async () => { try { await speichern(); toast('Gespeichert'); } catch (e) { toast(e.message); } });
   $('#vUnterschreiben').addEventListener('click', async () => { try { await speichern(); location.hash = '#/unterschreiben/' + d.id; } catch (e) { toast(e.message); } });
+  // erst speichern, damit das PDF die aktuellen Eingaben enthält
+  $('#vPdf').addEventListener('click', async () => { try { await speichern(); location.href = `/api/vertragsdokumente/${d.id}/pdf`; } catch (e) { toast(e.message); } });
   $('#vAnsehen').addEventListener('click', async () => { try { await speichern(); location.hash = `#/vertrag/${d.id}/ansehen`; } catch (e) { toast(e.message); } });
   // Titel, Kunde, Ansprechperson und Auftrag ändern; danach füllt der Editor leere Felder aus den neuen Daten
   $('#vAngaben').addEventListener('click', async () => {

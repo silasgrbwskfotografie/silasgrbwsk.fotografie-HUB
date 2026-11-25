@@ -56,7 +56,7 @@ import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.20"
+VERSION = "0.21"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -3361,7 +3361,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(euer(conn, int(jahr) if re.fullmatch(r"20[0-9]{2}", jahr) else int(heute()[:4])))
         if head == "sperren":
             return self.api_sperren(method, p[1:], user)
-        if head == "vertragsdokumente" and len(p) == 3 and re.fullmatch(r"[0-9]{1,9}", p[1]) and p[2] in ("abschluss", "senden", "pruefen", "auto"):
+        if head == "vertragsdokumente" and len(p) == 3 and re.fullmatch(r"[0-9]{1,9}", p[1]) and p[2] in ("abschluss", "senden", "pruefen", "auto", "pdf"):
             return self.api_vertrag(method, int(p[1]), p[2], user)
         if head == "planung" and len(p) in (2, 3) and re.fullmatch(r"[0-9]{1,9}", p[1]):
             return self.api_planung(method, int(p[1]), p[2] if len(p) == 3 else "", user)
@@ -3537,6 +3537,24 @@ class Handler(BaseHTTPRequestHandler):
             d = conn.execute("SELECT * FROM vertragsdokumente WHERE id=?", (did,)).fetchone()
             if not d:
                 return self.send_json({"error": "Diesen Vertrag gibt es nicht."}, 404)
+            if was == "pdf" and method == "GET":   # Entwurf zum Ausdrucken: leere Felder und Unterschriften als Linie, ohne Prüfsumme
+                if d["status"] != "Entwurf":
+                    raise BadRequest("Der unterschriebene Vertrag liegt als PDF unter Verträge.")
+                werte = werte_normal(d["werte"])
+                for k, v in auto_werte(conn, d["kunde_id"], d["kontakt_id"], d["auftrag_id"], d["person_id"]).items():
+                    werte["felder"].setdefault(k, v)   # wie im Editor: leere Felder aus den aktuellen Daten
+                logo = (VORLAGEN_DIR / "logo.jpg").read_bytes() if (VORLAGEN_DIR / "logo.jpg").is_file() else None
+                pdf = vd.vertrag_pdf(d["text"], werte["felder"], werte["haken"], {},
+                                     f"ENTWURF, nicht unterschrieben · {d['titel']} · Vertrag Nr. {d['id']} · Stand {datum_text(heute())}", [], logo)
+                name = re.sub(r'[^\w.\- ()äöüÄÖÜß]', "_", f"Entwurf {d['titel']}")[:120] + ".pdf"
+                art = "inline" if "ansehen=1" in urlparse(self.path).query else "attachment"
+                self.send_response(200)
+                self.send_header("Content-Type", "application/pdf")
+                self.send_header("Content-Disposition", f"{art}; filename*=UTF-8''{quote(name)}")
+                self.send_header("Content-Length", str(len(pdf)))
+                self.send_header("Cache-Control", "private, no-store")
+                self.end_headers()
+                return self.wfile.write(pdf)
             if was == "auto" and method == "GET":   # aktuelle Werte aus Firma, Kunde, Kontakt, Auftrag und Person (füllt leere Felder im Editor)
                 return self.send_json(auto_werte(conn, d["kunde_id"], d["kontakt_id"], d["auftrag_id"], d["person_id"]))
             if was == "pruefen" and method == "GET":
