@@ -276,9 +276,9 @@ async function boot() {
   try {
     const info = await api('me');
     App.me = info.user;
+    App.version = info.version || '';
   } catch (e) { return; }
   $('#whoami').textContent = App.me.display_name || App.me.username;
-  App.version = info.version || '';
   $('#logoutBtn').addEventListener('click', abmelden);
   $('#navShade').addEventListener('click', () => document.body.classList.remove('nav-open'));
   renderTabbar();
