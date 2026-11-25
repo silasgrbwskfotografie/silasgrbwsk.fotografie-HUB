@@ -56,7 +56,7 @@ import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.17"
+VERSION = "0.18"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -3361,7 +3361,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(euer(conn, int(jahr) if re.fullmatch(r"20[0-9]{2}", jahr) else int(heute()[:4])))
         if head == "sperren":
             return self.api_sperren(method, p[1:], user)
-        if head == "vertragsdokumente" and len(p) == 3 and re.fullmatch(r"[0-9]{1,9}", p[1]) and p[2] in ("abschluss", "senden", "pruefen"):
+        if head == "vertragsdokumente" and len(p) == 3 and re.fullmatch(r"[0-9]{1,9}", p[1]) and p[2] in ("abschluss", "senden", "pruefen", "auto"):
             return self.api_vertrag(method, int(p[1]), p[2], user)
         if head == "planung" and len(p) in (2, 3) and re.fullmatch(r"[0-9]{1,9}", p[1]):
             return self.api_planung(method, int(p[1]), p[2] if len(p) == 3 else "", user)
@@ -3537,6 +3537,8 @@ class Handler(BaseHTTPRequestHandler):
             d = conn.execute("SELECT * FROM vertragsdokumente WHERE id=?", (did,)).fetchone()
             if not d:
                 return self.send_json({"error": "Diesen Vertrag gibt es nicht."}, 404)
+            if was == "auto" and method == "GET":   # aktuelle Werte aus Firma, Kunde, Kontakt, Auftrag und Person (füllt leere Felder im Editor)
+                return self.send_json(auto_werte(conn, d["kunde_id"], d["kontakt_id"], d["auftrag_id"], d["person_id"]))
             if was == "pruefen" and method == "GET":
                 if d["status"] != "Unterschrieben":
                     return self.send_json({"ok": False, "grund": "noch nicht unterschrieben"})

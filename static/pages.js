@@ -2107,6 +2107,12 @@ async function digitaleVertraege(grid, kunden) {
 App.pages.vertrag = async (view, id) => {
   const [d, kunden, vertraege] = await Promise.all([api('vertragsdokumente/' + Number(id)), api('kunden'), api('vertraege')]);
   const werte = JSON.parse(d.werte || '{}');
+  werte.felder = werte.felder || {};
+  werte.haken = werte.haken || {};
+  if (d.status !== 'Unterschrieben') {   // leere Felder aus den aktuellen Firmen- und Kundendaten nachfüllen, Eingaben bleiben
+    const auto = await api(`vertragsdokumente/${d.id}/auto`).catch(() => ({}));
+    for (const [k, v] of Object.entries(auto)) if (!werte.felder[k]) werte.felder[k] = v;
+  }
   const kunde = byId(kunden, d.kunde_id) || {};
   const fertig = d.status === 'Unterschrieben';
   const sigs = JSON.parse(d.unterschriften || '[]');
@@ -2115,7 +2121,10 @@ App.pages.vertrag = async (view, id) => {
     return `<div class="v-sig">Unterschrift <b>${esc(rolle)}</b>${pflicht ? '' : ' (freiwillig)'}${vIstFotograf(rolle) ? ': wird mit deiner hinterlegten Unterschrift gesetzt' : ': auf dem Tablet'}</div>`;
   };
   const zeichnen = () => {
-    $('#vDok').innerHTML = vDokHtml(vParse(fertig ? d.text : $('#vText')?.value ?? d.text), fertig ? werte : { ...werte, ...vWerte($('#vDok')) }, fertig ? 'lesen' : 'bearbeiten', sigHtml);
+    const dok = $('#vDok');
+    const cur = !fertig && $$('.v-feld, .v-box', dok).length ? vWerte(dok) : null;   // erst nach dem ersten Zeichnen gibt es Eingaben
+    const w = cur ? { felder: { ...werte.felder, ...cur.felder }, haken: { ...werte.haken, ...cur.haken } } : werte;
+    dok.innerHTML = vDokHtml(vParse(fertig ? d.text : $('#vText')?.value ?? d.text), w, fertig ? 'lesen' : 'bearbeiten', sigHtml);
   };
   view.innerHTML = head(d.titel, `${kunde.name || ''} · ${fertig ? 'unterschrieben am ' + datum(d.abgeschlossen_am) : 'Entwurf'}`)
     + `<div class="toolbar"><a class="btn" href="#/vertraege">Zur Liste</a>

@@ -86,5 +86,16 @@ class KundenPakete(unittest.TestCase):
         self.assertEqual((w["Name, Vorname"], w["Straße + Hausnummer"], w["Kunde Telefon"]), ("Model, Mia", "Am Delft 3", "+49 170 1234567"))
 
 
+    def test_spaeter_ergaenzte_kundendaten(self):
+        k = self.neu("kunden", name="Neuer Verein", typ="Verein")
+        v = {x["art"]: x for x in self.c.req("GET", "/api/vertragsvorlagen")[1]}
+        d = self.neu("vertragsdokumente", vorlage_id=v["Eventshooting"]["id"], kunde_id=k["id"])
+        self.assertNotIn("Straße + Hausnummer", json.loads(d["werte"])["felder"])
+        self.c.req("PUT", f"/api/kunden/{k['id']}", {"strasse": "Ringstraße", "hausnummer": "5", "plz": "26721", "ort": "Emden"})
+        auto = self.c.req("GET", f"/api/vertragsdokumente/{d['id']}/auto")[1]
+        self.assertEqual((auto["Straße + Hausnummer"], auto["PLZ Ort"], auto["Kunde"]), ("Ringstraße 5", "26721 Emden", "Neuer Verein"))
+        self.assertEqual(Client(self.port).req("GET", f"/api/vertragsdokumente/{d['id']}/auto")[0], 401)
+
+
 if __name__ == "__main__":
     unittest.main()
