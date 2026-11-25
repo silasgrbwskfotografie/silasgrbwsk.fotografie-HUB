@@ -132,9 +132,15 @@ async function abmelden() {
   location.href = '/login';
 }
 
+let aktuelleSeite = '';
+// Ausgeblendet auf Wunsch von Silas: keine Einnahmen, Zahlungen, Ausgaben und kein Fahrtenbuch im Tool (Daten und Server bleiben,
+// zum Wiedereinschalten Seite hier entfernen und den Menüeintrag in index.html zurückholen)
+const AUSGEBLENDET = ['zahlungen', 'ausgaben', 'fahrten'];
 async function router() {
+  App.vorher = aktuelleSeite;   // für "Abbrechen": zurück dorthin, woher man kam
+  aktuelleSeite = location.hash || '#/';
   const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
-  const page = App.pages[name] ? name : 'start';
+  const page = App.pages[name] && !AUSGEBLENDET.includes(name) ? name : 'start';
   const navPage = ['auftrag', 'planung'].includes(page) ? 'auftraege' : ['vertrag', 'unterschreiben', 'vertragsvorlagen'].includes(page) ? 'vertraege' : page;
   if (page !== 'unterschreiben') document.body.classList.remove('kiosk');
   // Zwei-Faktor ist Pflicht, aber noch nicht eingerichtet: nur die Seite Sicherheit
@@ -283,6 +289,18 @@ async function boot() {
   $('#navShade').addEventListener('click', () => document.body.classList.remove('nav-open'));
   renderTabbar();
   renderTopnav();
+  // Nach einem Update auf dem Server: beim Zurückkehren in den Tab darauf hinweisen, damit kein alter Programmstand weiterläuft
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || !App.version) return;
+    try {
+      const h = await (await fetch('/healthz', { cache: 'no-store' })).json();
+      if (h.version && h.version !== App.version && !$('#updateHinweis')) {   // Hinweis statt Neuladen: ungespeicherte Eingaben gehen nicht verloren
+        document.body.insertAdjacentHTML('beforeend', `<div class="update-hinweis" id="updateHinweis" role="status">Neue Version ${esc(h.version)} verfügbar.
+          <button type="button" class="btn sm primary" id="updateLaden">Neu laden</button></div>`);
+        $('#updateLaden').addEventListener('click', () => location.reload());
+      }
+    } catch { /* offline: nichts tun */ }
+  });
   window.addEventListener('hashchange', router);
   router();
 }

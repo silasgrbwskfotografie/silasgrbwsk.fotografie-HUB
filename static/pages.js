@@ -348,13 +348,11 @@ App.pages.auftraege = async (view) => {
 
 /* ---------- Ein Auftrag: alles an einer Stelle (#/auftrag/<id>) ---------- */
 App.pages.auftrag = async (view, id) => {
-  const [a, auftraege, kunden, pakete, kontakte, alleZahlungen, alleLinks, vorlagen] = await Promise.all(
-    [api('auftraege/' + Number(id)), api('auftraege'), api('kunden'), api('pakete'), api('kontakte'), api('zahlungen'),
+  const [a, auftraege, kunden, pakete, kontakte, alleLinks, vorlagen] = await Promise.all(
+    [api('auftraege/' + Number(id)), api('auftraege'), api('kunden'), api('pakete'), api('kontakte'),
       api('lieferlinks'), api('vorlagen')]);
   const links = alleLinks.filter(l => l.auftrag_id === a.id);
   const aufgaben = (await api('aufgaben')).filter(x => x.auftrag_id === a.id);
-  const zs = alleZahlungen.filter(z => z.auftrag_id === a.id);
-  const zSumme = zs.reduce((sum, z) => sum + z.betrag_cent, 0);
   const kunde = byId(kunden, a.kunde_id) || {};
   const zusatzN = a.inkl_spieler ? Math.max(0, (a.spieler || 0) - a.inkl_spieler) : 0;
   const kmN = Math.max(0, (a.km || 0) - a.anfahrt_frei_km);
@@ -384,10 +382,6 @@ App.pages.auftrag = async (view, id) => {
         <span class="muted small">${esc(c.rolle || '')}</span><br>${[c.telefon && `<a href="tel:${esc(c.telefon)}">${esc(c.telefon)}</a>`,
           c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`, esc(c.instagram || '')].filter(Boolean).join(' · ')}</li>`).join('')}</ul>`
         : '<p class="muted">Bei diesem Kunden ist noch kein Kontakt hinterlegt.</p>'}</div>
-      <div class="card"><h2>Zahlung</h2><div id="zListe">${zs.map(z => zahlungZeile(z, kontakte)).join('')}</div>
-        ${zSumme !== a.betrag_cent && a.status !== 'Abgesagt' ? `<p class="warnline small">Die Zahlungen ergeben ${euro(zSumme)}, der Auftrag ${euro(a.betrag_cent)}.
-          Bezahlte und erlassene Beträge passen sich nicht mehr an. Bitte prüfen.</p>` : ''}
-        ${zs.some(z => z.art === 'Anzahlung') ? '' : '<button type="button" class="btn sm" id="anzNeu">Anzahlung hinzufügen</button>'}</div>
       <div class="card"><h2>Bilder</h2><div id="lListe">${links.map(linkZeile).join('') || '<p class="muted">Noch kein Galerie-Link.</p>'}</div>
         <button type="button" class="btn sm" id="lNeu">Link hinzufügen</button></div>
       <div class="card"><h2>Aufgaben</h2><div id="tListe">${aufgabenListe(aufgaben)}</div>
@@ -406,12 +400,6 @@ App.pages.auftrag = async (view, id) => {
   $('#aStat').addEventListener('change', async (ev) => {
     try { await api('auftraege/' + a.id, 'PUT', { status: ev.target.value }); toast('Status: ' + ev.target.value); } catch (e) { toast(e.message); }
   });
-  $('#zListe').addEventListener('click', (ev) => {
-    const zid = ev.target.closest('button')?.dataset.zahlung;
-    if (zid) zahlungDialog(byId(zs, zid), kontakte, kunden, a.kunde_id);
-  });
-  $('#anzNeu')?.addEventListener('click', () => zahlungDialog({ art: 'Anzahlung', status: 'Offen' }, kontakte, kunden, a.kunde_id,
-    { fix: { auftrag_id: a.id, art: 'Anzahlung' } }));
   $('#lNeu').addEventListener('click', () => linkDialog({}, a, ks));
   $('#lListe').addEventListener('click', (ev) => {
     const b = ev.target.closest('button')?.dataset || {};
@@ -652,7 +640,6 @@ App.pages.einstellungen = async (view) => {
     { key: 'anfahrt_cent_je_km', label: 'Preis je weiterem km in Euro', type: 'euro', required: true },
     { key: 'lieferfrist_tage', label: 'Lieferfrist nach dem Spiel (Tage)', type: 'number', required: true },
     { key: 'picdrop_tage', label: 'Picdrop-Laufzeit (Tage)', type: 'number', required: true },
-    { key: 'umsatzgrenze_cent', label: 'Umsatzgrenze in Euro (leer = noch offen)', type: 'euro' },
   ];
   view.innerHTML = head('Einstellungen', 'Preisänderungen gelten nur für neue Aufträge, bestehende behalten ihre Preise')
     + `<div class="grid g2">
@@ -814,12 +801,11 @@ const MONATSNAMEN = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli
 /* ---------- Startseite ---------- */
 /* ---------- Start: Kennzahlen-Leiste und Widgets (wie Hub 5.16/5.19), Auswahl unter "Anpassen", gespeichert im Konto ---------- */
 const DASH_STANDARD = [['woche', true, true], ['termine', true, false], ['aufgaben', true, false], ['mails', true, false], ['lieferungen', true, false],
-  ['zahlungen', true, false], ['umsatz', true, false], ['links', true, false], ['vertraege', true, false], ['schnell', true, false]];
+  ['links', true, false], ['vertraege', true, false], ['schnell', true, false]];
 function dashWidgets(d) {
   const liste = (rows, zeile, leer) => rows.length ? `<table class="tbl"><tbody>${rows.map(zeile).join('')}</tbody></table>` : `<p class="muted small">${leer}</p>`;
   const auftragLink = a => `<a class="linkbtn" href="#/auftrag/${a.auftrag_id || a.id}"><b>${esc(a.begegnung || 'ohne Titel')}</b></a>`;
   const termine = [...d.termine, ...d.eigene_termine].sort((x, y) => (x.datum + (x.uhrzeit || '99')).localeCompare(y.datum + (y.uhrzeit || '99')));
-  const anteil = d.umsatz_grenze ? Math.round(d.umsatz_jahr / d.umsatz_grenze * 100) : null;
   const tage = [...Array(7)].map((_, i) => { const t = new Date(d.heute + 'T12:00'); t.setDate(t.getDate() + i); return t.toISOString().slice(0, 10); });
   const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
   return {
@@ -838,18 +824,12 @@ function dashWidgets(d) {
       <td class="num"><button type="button" class="btn sm" data-mailerledigt="${x.konto_id}|${x.uid}">Erledigt</button></td></tr>`, 'Keine neuen Mails.')}</div>` },
     lieferungen: { titel: 'Überfällige Lieferungen', link: '#/lieferung', n: d.ueberfaellig.length, html: () => liste(d.ueberfaellig, a => `<tr><td class="nowrap">${ampelPunkt(a)}${datum(a.datum)}</td>
       <td>${auftragLink(a)}<br><span class="muted small">${esc(a.kunde)}</span></td><td class="num">Frist ${datum(a.lieferfrist)}</td></tr>`, 'Nichts überfällig.') },
-    zahlungen: { titel: 'Offene Zahlungen', link: '#/zahlungen', n: d.offen.length, html: () => `<p class="dash-num"><b>${euro(d.offen_summe)}</b><span>offen</span></p>`
-      + liste(d.offen.slice(0, 6), z => `<tr><td class="nowrap">${datum(z.datum)}</td>
-      <td>${auftragLink(z)}<br><span class="muted small">${esc(z.kunde || '')}${z.art === 'Anzahlung' ? ' · Anzahlung' : ''}</span></td><td class="num">${euro(z.betrag_cent)}</td></tr>`, 'Keine offenen Zahlungen.') },
-    umsatz: { titel: 'Umsatz ' + d.jahr, link: '#/zahlungen', html: () => `<p class="dash-num"><b>${euro(d.umsatz_jahr)}</b><span>bezahlt</span></p>
-      ${anteil === null ? '<p class="muted small">Umsatzgrenze noch nicht festgelegt.</p>' : `<div class="balken${anteil >= 80 ? ' warn' : ''}"><span data-breite="${Math.min(100, anteil)}"></span></div>
-      <p class="muted small">${anteil} % der Grenze von ${euro(d.umsatz_grenze)}</p>`}` },
     links: { titel: 'Links laufen in 7 Tagen ab', link: '#/lieferung', n: d.links_ablauf.length, html: () => liste(d.links_ablauf, l => `<tr><td>${auftragLink(l)}<br>
       <span class="muted small">${esc(l.kunde)} · ${esc(l.typ)}</span></td><td class="num">${ablaufText(l.laeuft_ab_am)}</td></tr>`, 'Kein Link läuft bald ab.') },
     vertraege: { titel: 'Vertragsfristen (60 Tage)', link: '#/vertraege', n: d.vertraege.length, html: () => liste(d.vertraege, v => `<tr><td><a class="linkbtn" href="#/vertraege"><b>${esc(v.kunde || '')}</b></a><br>
       <span class="muted small">${esc(v.art)}</span></td><td class="num">${fristBadge(v)}</td></tr>`, 'Keine Kündigungsfrist in den nächsten 60 Tagen.') },
     schnell: { titel: 'Schnellzugriff', html: () => `<div class="dash-quick">${[['#/auftraege', 'Aufträge'], ['#/vertraege', 'Verträge'], ['#/mail', 'Mail'],
-      ['#/ausgaben', 'Ausgaben'], ['#/fahrten', 'Fahrtenbuch'], ['#/notizen', 'Notizen']].map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}</div>` },
+      ['#/kunden', 'Kunden'], ['#/kalender', 'Kalender'], ['#/notizen', 'Notizen']].map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}</div>` },
   };
 }
 function dashLayout(gespeichert) {
@@ -868,8 +848,7 @@ App.pages.start = async (view) => {
   view.innerHTML = `<div class="dash-head"><h1>Hallo ${esc(App.me.display_name || App.me.username)}<small>${esc(wt)}</small></h1>
       <div class="btn-row"><a class="btn sm" href="#/auftraege">Aufträge</a><button type="button" class="btn sm" id="dashEdit">Anpassen</button></div></div>
     <div class="dash-kpis">${kpi('#/kalender', 'Termine 14 Tage', d.termine.length + d.eigene_termine.length)}${kpi('#/aufgaben', 'Aufgaben fällig', d.aufgaben.length, d.aufgaben.length)}
-      ${kpi('#/mail', 'Neue Mails', d.mails_neu.length, d.mails_neu.length)}${kpi('#/lieferung', 'Lieferung überfällig', d.ueberfaellig.length, d.ueberfaellig.length)}
-      ${kpi('#/zahlungen', 'Offen', euro(d.offen_summe), d.offen.length)}${kpi('#/zahlungen', 'Umsatz ' + d.jahr, euro(d.umsatz_jahr))}</div>
+      ${kpi('#/mail', 'Neue Mails', d.mails_neu.length, d.mails_neu.length)}${kpi('#/lieferung', 'Lieferung überfällig', d.ueberfaellig.length, d.ueberfaellig.length)}</div>
     <div class="dash-grid">${layout.filter(w => w.an && W[w.k]).map(w => { const x = W[w.k]; return `<div class="card dash-w${w.breit ? ' w2' : ''}">
       <div class="dash-wh"><h3>${esc(x.titel)}${x.n ? `<span>${x.n}</span>` : ''}</h3>${x.link ? `<a href="${x.link}">Alle</a>` : ''}</div>
       <div class="dash-wb">${x.html()}</div></div>`; }).join('') || '<div class="card"><p class="muted">Alle Widgets sind ausgeblendet. Unter "Anpassen" wieder einschalten.</p></div>'}</div>`;
@@ -2278,9 +2257,15 @@ App.pages.unterschreiben = async (view, id) => {
     <div class="card kiosk-ende">
       <div class="field"><label for="k_ort">Ort der Unterschrift</label><input class="input" id="k_ort" value="${esc((werte.felder || {}).Ort || '')}"></div>
       <label class="check"><input type="checkbox" id="k_ok"> Ich habe den Vertrag gelesen und bin mit dem Inhalt einverstanden.</label>
-      <div class="btn-row"><button class="btn primary gross" id="k_los">Verbindlich unterschreiben</button><a class="btn" href="#/vertrag/${d.id}">Abbrechen</a></div>
+      <div class="btn-row"><button class="btn primary gross" id="k_los">Verbindlich unterschreiben</button><button type="button" class="btn" id="k_ab">Abbrechen</button></div>
       <p class="muted small">Die Unterschrift wird mit Zeitpunkt und Gerät gespeichert. Danach lässt sich der Vertrag nicht mehr ändern.</p></div>`;
   vFelderKoppeln($('#vDok'));
+  // Abbrechen: zurück zur Seite davor (Liste, Ansicht oder Editor), sonst zur Ansicht des Vertrags; nichts wird gespeichert
+  const zurueck = App.vorher && !App.vorher.startsWith('#/unterschreiben') ? App.vorher : `#/vertrag/${d.id}/ansehen`;
+  $('#k_ab').addEventListener('click', () => {
+    if ($$('.v-sig[data-rolle]').some(el => !pads[el.dataset.rolle].leer()) && !confirm('Abbrechen? Die Unterschrift wird nicht gespeichert.')) return;
+    location.hash = zurueck;
+  });
   $$('.v-sig[data-rolle]').forEach(el => { pads[el.dataset.rolle] = unterschriftsfeld($('canvas', el)); });
   $('#vDok').addEventListener('click', (ev) => { const r = ev.target.closest('[data-padweg]')?.dataset.padweg; if (r) pads[r].loeschen(); });
   $('#k_los').addEventListener('click', async () => {
@@ -2296,7 +2281,7 @@ App.pages.unterschreiben = async (view, id) => {
     try {
       await api(`vertragsdokumente/${d.id}/abschluss`, 'POST', { werte: vWerte($('#vDok')), unterschriften, ort: $('#k_ort').value.trim() });
       view.innerHTML = `<div class="card kiosk-danke"><h1>Vielen Dank!</h1><p>Der Vertrag ist unterschrieben.</p>
-        <a class="btn" href="#/vertrag/${d.id}">Fertig</a></div>`;
+        <a class="btn" href="#/vertrag/${d.id}/ansehen">Fertig</a></div>`;
     } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = 'Verbindlich unterschreiben'; }
   });
 };

@@ -475,3 +475,7 @@ body.kiosk #view{max-width:900px;margin:0 auto}
 
 /* Vertrag drucken (Ansicht): nur das Dokument */
 @media print{.toolbar{display:none!important}#vDok.card{border:0;padding:0}.v-dok .v-leer{color:#000}}
+
+/* Hinweis auf eine neue Version */
+.update-hinweis{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:95;background:var(--dark-box);color:var(--on-dark);
+  border-radius:8px;padding:8px 10px 8px 14px;display:flex;gap:12px;align-items:center;font-size:14px;box-shadow:var(--shadow-lg);max-width:calc(100% - 24px)}
