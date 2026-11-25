@@ -1,5 +1,5 @@
 """Nachbau eines IMAP- und eines SMTP-Servers für die Postfach-Tests (kein Netz).
-FakeIMAP ersetzt imaplib.IMAP4_SSL und kann LIST, NAMESPACE, CREATE, SUBSCRIBE, SELECT, STATUS, EXPUNGE, APPEND und
+FakeIMAP ersetzt imaplib.IMAP4_SSL und kann LIST, NAMESPACE, CREATE, RENAME, DELETE, (UN)SUBSCRIBE, SELECT, STATUS, GETQUOTAROOT, EXPUNGE, APPEND und
 UID SEARCH/FETCH/STORE/COPY/MOVE mit COPYUID, so wie postfach.py sie benutzt. Ordner mit Trenner "." und Namensraum "INBOX." wie bei Strato.
 FakeSMTP ersetzt smtplib.SMTP_SSL und smtplib.SMTP und merkt sich die verschickten Mails.
 """
@@ -13,12 +13,13 @@ from email import policy
 class Server:
     passwort = "richtig"
     move = True              # Fähigkeit MOVE (sonst COPY, \Deleted, EXPUNGE)
+    quota_kb = 5 * 1024 * 1024   # 5 GB wie bei Strato
     gesendet = []            # von FakeSMTP verschickte Mails (EmailMessage)
     ordner = {}
 
     @classmethod
     def neu(cls):
-        cls.passwort, cls.move, cls.gesendet = "richtig", True, []
+        cls.passwort, cls.move, cls.gesendet, cls.quota_kb = "richtig", True, [], 5 * 1024 * 1024
         cls.ordner = {}
         for name, rolle in (("INBOX", ""), ("INBOX.Sent", "\\Sent"), ("INBOX.Trash", "\\Trash"), ("INBOX.Drafts", "\\Drafts"),
                             ("INBOX.Spam", "\\Junk"), ("INBOX.Kunden", "")):
@@ -76,6 +77,28 @@ class FakeIMAP:
     def subscribe(self, name):
         return "OK", [b""]
 
+    def unsubscribe(self, name):
+        return "OK", [b""]
+
+    def rename(self, old, new):
+        old, new = unquote(old), unquote(new)
+        if old not in Server.ordner or new in Server.ordner:
+            return "NO", [b"nope"]
+        for name in [n for n in Server.ordner if n == old or n.startswith(old + ".")]:   # Unterordner ziehen mit
+            Server.ordner[new + name[len(old):]] = Server.ordner.pop(name)
+        return "OK", [b"Renamed"]
+
+    def delete(self, name):
+        name = unquote(name)
+        if name not in Server.ordner or name == "INBOX":
+            return "NO", [b"nope"]
+        del Server.ordner[name]
+        return "OK", [b"Deleted"]
+
+    def getquotaroot(self, name):
+        used = sum(len(m["raw"]) for f in Server.ordner.values() for m in f["msgs"].values()) // 1024
+        return "OK", [[b'"INBOX" ""'], [f'"" (STORAGE {used} {Server.quota_kb})'.encode()]]
+
     def select(self, name="INBOX", readonly=False):
         name = unquote(name)
         if name not in Server.ordner:
@@ -86,7 +109,10 @@ class FakeIMAP:
 
     def status(self, name, what):
         name = unquote(name)
-        n = sum(1 for m in Server.ordner[name]["msgs"].values() if "\\Seen" not in m["flags"])
+        msgs = Server.ordner[name]["msgs"].values()
+        if "MESSAGES" in what:
+            return "OK", [f'"{name}" (MESSAGES {len(msgs)})'.encode()]
+        n = sum(1 for m in msgs if "\\Seen" not in m["flags"])
         return "OK", [f'"{name}" (UNSEEN {n})'.encode()]
 
     def expunge(self):
@@ -106,6 +132,8 @@ class FakeIMAP:
             if args[:2] == ("CHARSET", "UTF-8"):
                 term = (self.literal or b"").decode().lower()
                 treffer = [u for u, m in msgs.items() if term in m["raw"].decode("utf-8", "replace").lower()]
+            elif args[1:] == ("UNSEEN",):
+                treffer = [u for u, m in msgs.items() if "\\Seen" not in m["flags"]]
             elif len(args) >= 4 and args[1] == "HEADER":
                 treffer = [u for u, m in msgs.items() if re.search(rb"^Message-ID:\s*" + re.escape(args[3].encode()), m["raw"], re.M | re.I)]
             else:
@@ -131,9 +159,10 @@ class FakeIMAP:
                 out.append(b")")
             return "OK", out
         if cmd == "STORE":
-            u, art, flags = int(args[0]), args[1], re.findall(r"\\\w+", args[2])
-            if u in msgs:
-                msgs[u]["flags"] = (msgs[u]["flags"] | set(flags)) if art.startswith("+") else (msgs[u]["flags"] - set(flags))
+            art, flags = args[1], re.findall(r"\\\w+", args[2])
+            for u in [int(x) for x in str(args[0]).split(",") if x]:   # auch mehrere UIDs mit Komma
+                if u in msgs:
+                    msgs[u]["flags"] = (msgs[u]["flags"] | set(flags)) if art.startswith("+") else (msgs[u]["flags"] - set(flags))
             return "OK", [b""]
         if cmd in ("COPY", "MOVE"):
             if cmd == "MOVE" and not Server.move:

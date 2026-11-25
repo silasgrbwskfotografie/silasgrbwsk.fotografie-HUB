@@ -733,37 +733,69 @@ const WOCHENTAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const MONATSNAMEN = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
 /* ---------- Startseite ---------- */
+/* ---------- Start: Kennzahlen-Leiste und Widgets (wie Hub 5.16/5.19), Auswahl unter "Anpassen", gespeichert im Konto ---------- */
+const DASH_STANDARD = [['woche', true, true], ['termine', true, false], ['aufgaben', true, false], ['mails', true, false], ['lieferungen', true, false],
+  ['zahlungen', true, false], ['umsatz', true, false], ['links', true, false], ['vertraege', true, false], ['schnell', true, false]];
+function dashWidgets(d) {
+  const liste = (rows, zeile, leer) => rows.length ? `<table class="tbl"><tbody>${rows.map(zeile).join('')}</tbody></table>` : `<p class="muted small">${leer}</p>`;
+  const auftragLink = a => `<a class="linkbtn" href="#/auftrag/${a.auftrag_id || a.id}"><b>${esc(a.begegnung || 'ohne Titel')}</b></a>`;
+  const termine = [...d.termine, ...d.eigene_termine].sort((x, y) => (x.datum + (x.uhrzeit || '99')).localeCompare(y.datum + (y.uhrzeit || '99')));
+  const anteil = d.umsatz_grenze ? Math.round(d.umsatz_jahr / d.umsatz_grenze * 100) : null;
+  const tage = [...Array(7)].map((_, i) => { const t = new Date(d.heute + 'T12:00'); t.setDate(t.getDate() + i); return t.toISOString().slice(0, 10); });
+  const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  return {
+    woche: { titel: 'Diese Woche', link: '#/kalender', html: () => `<div class="dash-agenda">${tage.map((t, i) => `<div class="ad${i === 0 ? ' today' : ''}">
+      <div class="ad-d">${WT[new Date(t + 'T12:00').getDay()]} ${t.slice(8, 10)}.${t.slice(5, 7)}.</div>
+      ${termine.filter(x => x.datum === t).map(x => `<a class="ev${x.art === 'termin' ? '' : ' auftrag'}" href="${x.art === 'termin' ? '#/kalender/termin/' + x.id : '#/auftrag/' + x.id}"
+        title="${esc(x.titel || x.begegnung || '')}">${x.uhrzeit ? esc(x.uhrzeit) + ' ' : ''}${esc(x.titel || x.begegnung || 'Auftrag')}</a>`).join('')}</div>`).join('')}</div>` },
+    termine: { titel: 'Nächste 14 Tage', link: '#/kalender', n: termine.length, html: () => liste(termine,
+      a => a.art === 'termin' ? `<tr><td class="nowrap">${datum(a.datum)}${a.uhrzeit ? `<br><span class="muted small">${esc(a.uhrzeit)} Uhr</span>` : ''}</td>
+        <td><a class="linkbtn" href="#/kalender/termin/${a.id}"><b>${esc(a.titel)}</b></a><br><span class="muted small">${esc(a.ort || '')}</span></td><td><span class="kal-chip termin">Termin</span></td></tr>`
+      : `<tr><td class="nowrap">${ampelPunkt(a)}${datum(a.datum)}${a.uhrzeit ? `<br><span class="muted small">${esc(a.uhrzeit)} Uhr</span>` : ''}</td>
+        <td>${auftragLink(a)}<br><span class="muted small">${esc([a.kunde, a.ort].filter(Boolean).join(' · '))}</span></td><td>${esc(a.status)}</td></tr>`, 'Keine Termine in den nächsten 14 Tagen.') },
+    aufgaben: { titel: 'Aufgaben heute und überfällig', link: '#/aufgaben', n: d.aufgaben.length, html: () => `<div id="startAufgaben">${aufgabenListe(d.aufgaben, true)}</div>` },
+    mails: { titel: 'Neue Mails', link: '#/mail', n: d.mails_neu.length, html: () => `<div id="startMails">${liste(d.mails_neu, x => `<tr>
+      <td><a class="linkbtn" href="#/mail/${x.konto_id}/m/INBOX/${x.uid}"><b>${esc(x.betreff)}</b></a><br><span class="muted small">von ${esc(pfName(x.absender))} an ${esc(x.adresse)}</span></td>
+      <td class="num"><button type="button" class="btn sm" data-mailerledigt="${x.konto_id}|${x.uid}">Erledigt</button></td></tr>`, 'Keine neuen Mails.')}</div>` },
+    lieferungen: { titel: 'Überfällige Lieferungen', link: '#/lieferung', n: d.ueberfaellig.length, html: () => liste(d.ueberfaellig, a => `<tr><td class="nowrap">${ampelPunkt(a)}${datum(a.datum)}</td>
+      <td>${auftragLink(a)}<br><span class="muted small">${esc(a.kunde)}</span></td><td class="num">Frist ${datum(a.lieferfrist)}</td></tr>`, 'Nichts überfällig.') },
+    zahlungen: { titel: 'Offene Zahlungen', link: '#/zahlungen', n: d.offen.length, html: () => `<p class="dash-num"><b>${euro(d.offen_summe)}</b><span>offen</span></p>`
+      + liste(d.offen.slice(0, 6), z => `<tr><td class="nowrap">${datum(z.datum)}</td>
+      <td>${auftragLink(z)}<br><span class="muted small">${esc(z.kunde || '')}${z.art === 'Anzahlung' ? ' · Anzahlung' : ''}</span></td><td class="num">${euro(z.betrag_cent)}</td></tr>`, 'Keine offenen Zahlungen.') },
+    umsatz: { titel: 'Umsatz ' + d.jahr, link: '#/zahlungen', html: () => `<p class="dash-num"><b>${euro(d.umsatz_jahr)}</b><span>bezahlt</span></p>
+      ${anteil === null ? '<p class="muted small">Umsatzgrenze noch nicht festgelegt.</p>' : `<div class="balken${anteil >= 80 ? ' warn' : ''}"><span data-breite="${Math.min(100, anteil)}"></span></div>
+      <p class="muted small">${anteil} % der Grenze von ${euro(d.umsatz_grenze)}</p>`}` },
+    links: { titel: 'Links laufen in 7 Tagen ab', link: '#/lieferung', n: d.links_ablauf.length, html: () => liste(d.links_ablauf, l => `<tr><td>${auftragLink(l)}<br>
+      <span class="muted small">${esc(l.kunde)} · ${esc(l.typ)}</span></td><td class="num">${ablaufText(l.laeuft_ab_am)}</td></tr>`, 'Kein Link läuft bald ab.') },
+    vertraege: { titel: 'Vertragsfristen (60 Tage)', link: '#/vertraege', n: d.vertraege.length, html: () => liste(d.vertraege, v => `<tr><td><a class="linkbtn" href="#/vertraege"><b>${esc(v.kunde || '')}</b></a><br>
+      <span class="muted small">${esc(v.art)}</span></td><td class="num">${fristBadge(v)}</td></tr>`, 'Keine Kündigungsfrist in den nächsten 60 Tagen.') },
+    schnell: { titel: 'Schnellzugriff', html: () => `<div class="dash-quick">${[['#/auftraege', 'Aufträge'], ['#/vertraege', 'Verträge'], ['#/mail', 'Mail'],
+      ['#/ausgaben', 'Ausgaben'], ['#/fahrten', 'Fahrtenbuch'], ['#/notizen', 'Notizen']].map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}</div>` },
+  };
+}
+function dashLayout(gespeichert) {
+  const std = DASH_STANDARD.map(([k, an, breit]) => ({ k, an, breit }));
+  if (!Array.isArray(gespeichert)) return std;
+  const da = gespeichert.filter(w => std.some(s => s.k === w.k));
+  return [...da, ...std.filter(s => !da.some(w => w.k === s.k)).map(s => ({ ...s, an: false }))];   // neue Widgets erst aus, damit die eigene Auswahl bleibt
+}
+
 App.pages.start = async (view) => {
   const d = await api('dashboard');
-  const liste = (rows, zeile, leer) => rows.length ? `<table class="tbl"><tbody>${rows.map(zeile).join('')}</tbody></table>` : `<p class="muted">${leer}</p>`;
-  const auftragLink = a => `<a class="linkbtn" href="#/auftrag/${a.auftrag_id || a.id}"><b>${esc(a.begegnung || 'ohne Titel')}</b></a>`;
-  const anteil = d.umsatz_grenze ? Math.round(d.umsatz_jahr / d.umsatz_grenze * 100) : null;
-  view.innerHTML = head('Hallo ' + (App.me.display_name || App.me.username), 'Heute ist der ' + datum(d.heute))
-    + `<div class="grid g2">
-      <div class="card"><h2>Nächste 14 Tage</h2>${liste([...d.termine, ...d.eigene_termine].sort((x, y) => (x.datum + (x.uhrzeit || '99')).localeCompare(y.datum + (y.uhrzeit || '99'))),
-        a => a.art === 'termin' ? `<tr><td class="nowrap">${datum(a.datum)}${a.uhrzeit ? `<br><span class="muted small">${esc(a.uhrzeit)} Uhr</span>` : ''}</td>
-          <td><a class="linkbtn" href="#/kalender/termin/${a.id}"><b>${esc(a.titel)}</b></a><br><span class="muted small">${esc(a.ort || '')}</span></td><td><span class="kal-chip termin">Termin</span></td></tr>`
-        : `<tr><td class="nowrap">${ampelPunkt(a)}${datum(a.datum)}${a.uhrzeit ? `<br><span class="muted small">${esc(a.uhrzeit)} Uhr</span>` : ''}</td>
-        <td>${auftragLink(a)}<br><span class="muted small">${esc([a.kunde, a.ort].filter(Boolean).join(' · '))}</span></td><td>${esc(a.status)}</td></tr>`, 'Keine Termine in den nächsten 14 Tagen.')}</div>
-      <div class="card"><h2>Aufgaben heute und überfällig</h2><div id="startAufgaben">${aufgabenListe(d.aufgaben, true)}</div></div>
-      ${d.mails_neu.length ? `<div class="card" id="startMails"><h2>Neue Mails (${d.mails_neu.length})</h2><table class="tbl"><tbody>${d.mails_neu.map(x => `<tr>
-        <td><a class="linkbtn" href="#/mail/${x.konto_id}/m/INBOX/${x.uid}"><b>${esc(x.betreff)}</b></a><br><span class="muted small">von ${esc(pfName(x.absender))} an ${esc(x.adresse)}</span></td>
-        <td class="num"><button type="button" class="btn sm" data-mailerledigt="${x.konto_id}|${x.uid}">Erledigt</button></td></tr>`).join('')}</tbody></table></div>` : ''}
-      <div class="card"><h2>Überfällige Lieferungen</h2>${liste(d.ueberfaellig, a => `<tr><td class="nowrap">${ampelPunkt(a)}${datum(a.datum)}</td>
-        <td>${auftragLink(a)}<br><span class="muted small">${esc(a.kunde)}</span></td><td class="num">Frist ${datum(a.lieferfrist)}</td></tr>`, 'Nichts überfällig.')}</div>
-      <div class="card"><h2>Offene Zahlungen: ${euro(d.offen_summe)}</h2>${liste(d.offen.slice(0, 6), z => `<tr><td class="nowrap">${datum(z.datum)}</td>
-        <td>${auftragLink(z)}<br><span class="muted small">${esc(z.kunde || '')}${z.art === 'Anzahlung' ? ' · Anzahlung' : ''}</span></td><td class="num">${euro(z.betrag_cent)}</td></tr>`, 'Keine offenen Zahlungen.')}
-        ${d.offen.length > 6 ? `<a class="small" href="#/zahlungen">Alle ${d.offen.length} offenen Zahlungen</a>` : ''}</div>
-      <div class="card"><h2>Umsatz ${d.jahr}</h2><p class="gross">${euro(d.umsatz_jahr)}</p>
-        ${anteil === null ? '<p class="muted small">Umsatzgrenze noch nicht festgelegt.</p>' : `<div class="balken${anteil >= 80 ? ' warn' : ''}"><span></span></div>
-        <p class="muted small">${anteil} % der Grenze von ${euro(d.umsatz_grenze)}</p>`}</div>
-      <div class="card"><h2>Links laufen in 7 Tagen ab</h2>${liste(d.links_ablauf, l => `<tr><td>${auftragLink(l)}<br><span class="muted small">${esc(l.kunde)} · ${esc(l.typ)}</span></td>
-        <td class="num">${ablaufText(l.laeuft_ab_am)}</td></tr>`, 'Kein Link läuft bald ab.')}</div>
-      <div class="card"><h2>Vertragsfristen (60 Tage)</h2>${liste(d.vertraege, v => `<tr><td><a class="linkbtn" href="#/vertraege"><b>${esc(v.kunde || '')}</b></a><br>
-        <span class="muted small">${esc(v.art)}</span></td><td class="num">${fristBadge(v)}</td></tr>`, 'Keine Kündigungsfrist in den nächsten 60 Tagen.')}</div>
-    </div>`;
-  $$('.balken span', view).forEach(el => { el.style.width = Math.min(100, anteil) + '%'; });
-  aufgabenBinden($('#startAufgaben'), d.aufgaben, [], []);
+  const W = dashWidgets(d);
+  const layout = dashLayout(d.layout);
+  const wt = new Date(d.heute + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const kpi = (href, label, wert, heiss) => `<a href="${href}"><small>${label}</small><b${heiss ? ' class="hot"' : ''}>${wert}</b></a>`;
+  view.innerHTML = `<div class="dash-head"><h1>Hallo ${esc(App.me.display_name || App.me.username)}<small>${esc(wt)}</small></h1>
+      <div class="btn-row"><a class="btn sm" href="#/auftraege">Aufträge</a><button type="button" class="btn sm" id="dashEdit">Anpassen</button></div></div>
+    <div class="dash-kpis">${kpi('#/kalender', 'Termine 14 Tage', d.termine.length + d.eigene_termine.length)}${kpi('#/aufgaben', 'Aufgaben fällig', d.aufgaben.length, d.aufgaben.length)}
+      ${kpi('#/mail', 'Neue Mails', d.mails_neu.length, d.mails_neu.length)}${kpi('#/lieferung', 'Lieferung überfällig', d.ueberfaellig.length, d.ueberfaellig.length)}
+      ${kpi('#/zahlungen', 'Offen', euro(d.offen_summe), d.offen.length)}${kpi('#/zahlungen', 'Umsatz ' + d.jahr, euro(d.umsatz_jahr))}</div>
+    <div class="dash-grid">${layout.filter(w => w.an && W[w.k]).map(w => { const x = W[w.k]; return `<div class="card dash-w${w.breit ? ' w2' : ''}">
+      <div class="dash-wh"><h3>${esc(x.titel)}${x.n ? `<span>${x.n}</span>` : ''}</h3>${x.link ? `<a href="${x.link}">Alle</a>` : ''}</div>
+      <div class="dash-wb">${x.html()}</div></div>`; }).join('') || '<div class="card"><p class="muted">Alle Widgets sind ausgeblendet. Unter "Anpassen" wieder einschalten.</p></div>'}</div>`;
+  $$('.balken span[data-breite]', view).forEach(el => { el.style.width = el.dataset.breite + '%'; });
+  if ($('#startAufgaben')) aufgabenBinden($('#startAufgaben'), d.aufgaben, [], []);
   $('#startMails')?.addEventListener('click', async (ev) => {
     const v = ev.target.closest('button')?.dataset.mailerledigt;
     if (!v) return;
@@ -771,7 +803,42 @@ App.pages.start = async (view) => {
     try { const r = await api('postfach/handled', 'POST', { konto: Number(k), folder: 'INBOX', uid: Number(u) }); toast(r.note || 'Erledigt'); badgeSync(); router(); }
     catch (e) { toast(e.message); }
   });
+  $('#dashEdit').addEventListener('click', () => dashAnpassen(layout, W));
 };
+
+/* Widgets an- und ausschalten, sortieren, normal oder breit */
+function dashAnpassen(layout, W) {
+  const dlg = $('#modal');
+  const l = layout.map(w => ({ ...w }));
+  const zeichnen = () => {
+    $('#dashListe', dlg).innerHTML = l.map((w, i) => `<div class="dash-edit-row${w.an ? '' : ' off'}">
+      <label class="check"><input type="checkbox" data-an="${i}"${w.an ? ' checked' : ''}> ${esc(W[w.k].titel)}</label>
+      <span class="btn-row"><button type="button" class="btn sm" data-breit="${i}" aria-pressed="${w.breit}">${w.breit ? 'breit' : 'normal'}</button>
+        <button type="button" class="btn sm" data-hoch="${i}" aria-label="nach oben"${i ? '' : ' disabled'}>↑</button>
+        <button type="button" class="btn sm" data-runter="${i}" aria-label="nach unten"${i < l.length - 1 ? '' : ' disabled'}>↓</button></span></div>`).join('');
+  };
+  dlg.innerHTML = `<div class="modal-box"><h2>Startseite anpassen</h2><div id="dashListe"></div>
+    <div class="modal-foot"><button type="button" class="btn" id="dashStd">Standard</button><span class="btn-row"><button type="button" class="btn" id="dashZu">Abbrechen</button>
+      <button type="button" class="btn primary" id="dashOk">Speichern</button></span></div></div>`;
+  zeichnen();
+  $('#dashListe', dlg).addEventListener('click', (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    const d = b.dataset;
+    if (d.breit) l[d.breit].breit = !l[d.breit].breit;
+    if (d.hoch) { const i = Number(d.hoch); [l[i - 1], l[i]] = [l[i], l[i - 1]]; }
+    if (d.runter) { const i = Number(d.runter); [l[i + 1], l[i]] = [l[i], l[i + 1]]; }
+    zeichnen();
+  });
+  $('#dashListe', dlg).addEventListener('change', (ev) => { const i = ev.target.dataset.an; if (i !== undefined) { l[i].an = ev.target.checked; zeichnen(); } });
+  const speichern = async (wert) => {
+    try { await api('dashlayout', 'PUT', { layout: wert }); dlg.close(); toast('Startseite gespeichert'); router(); } catch (e) { toast(e.message); }
+  };
+  $('#dashZu').addEventListener('click', () => dlg.close());
+  $('#dashOk').addEventListener('click', () => speichern(l));
+  $('#dashStd').addEventListener('click', () => speichern(null));
+  dlg.showModal();
+}
 
 /* ---------- Kalender ---------- */
 const KAL_ARTEN = { auftrag: 'Aufträge', termin: 'Termine', aufgabe: 'Aufgaben', lieferfrist: 'Lieferfristen', vertrag: 'Vertragsfristen',
@@ -1089,47 +1156,193 @@ App.pages.mail = async (view, ...args) => {
   if (!folders.some(f => f.name === st.folder)) st.folder = (folders.find(f => f.role === 'inbox') || folders[0] || { name: 'INBOX' }).name;
   const pre = `#/mail/${kid}`;
   const boxen = info.konten.length > 1 ? `<div class="pf-boxes">${info.konten.map(k => `<a href="#/mail/${k.id}" class="${k.id === kid ? 'active' : ''}">${esc(k.adresse)}</a>`).join('')}</div>` : '';
+  const q = info.quota;
+  const mb = n => n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.round(n / 1048576) + ' MB';
   view.innerHTML = `<div class="page-head pf-head"><h1>Mail<small>${esc(info.adresse)}</small></h1>
-      <div class="btn-row"><button class="btn primary" id="pfNeu">Neue Mail</button><a class="btn" href="${pre}/f/${pfEnc(st.folder)}">Aktualisieren</a></div></div>
-    <div class="pf-layout"><nav class="pf-folders" aria-label="Ordner">${boxen}${folders.map(f => `<a href="${pre}/f/${pfEnc(f.name)}" class="${f.name === st.folder ? 'active' : ''}">
-      ${esc(f.label)}${f.unseen ? ` <span class="badge bad">${f.unseen}</span>` : ''}</a>`).join('')}</nav><div id="pfMain"><div class="card"><p class="muted">Lädt ...</p></div></div></div>`;
-  const ctx = { kid, info, konten: info.konten };
+      <div class="btn-row"><button class="btn primary" id="pfNeu">Neue Mail</button><button class="btn" id="pfVert">Verteiler</button>
+        <a class="btn" href="${pre}/f/${pfEnc(st.folder)}">Aktualisieren</a></div></div>
+    <div class="pf-layout"><nav class="pf-folders" aria-label="Ordner">${boxen}${folders.map(f => `<a href="${pre}/f/${pfEnc(f.name)}"
+      class="${f.name === st.folder ? 'active' : ''}${f.depth ? ' sub d' + Math.min(4, f.depth) : ''}">
+      <span>${esc(f.label)}</span>${f.unseen ? ` <span class="badge bad">${f.unseen}</span>` : ''}</a>`).join('')}
+      <button type="button" class="pf-newdir" id="pfOrdnerNeu">+ Neuer Ordner</button>
+      ${q ? `<div class="pf-quota${q.warn ? ' warn' : ''}"><div class="balken${q.warn ? ' warn' : ''}"><span data-breite="${Math.min(100, Math.round(q.used / q.limit * 100))}"></span></div>
+        <span class="small">${mb(q.used)} von ${mb(q.limit)} belegt, ${mb(Math.max(0, q.limit - q.used))} frei</span></div>` : ''}</nav>
+      <div id="pfMain"><div class="card"><p class="muted">Lädt ...</p></div></div></div>`;
+  $$('.pf-quota [data-breite]', view).forEach(el => { el.style.width = el.dataset.breite + '%'; });
+  const ctx = { kid, info, konten: info.konten, folders };
   $('#pfNeu').addEventListener('click', () => pfCompose(ctx, {}));
+  $('#pfVert').addEventListener('click', () => pfVerteiler());
+  $('#pfOrdnerNeu').addEventListener('click', () => pfOrdnerDialog(ctx, null));
   const main = $('#pfMain');
   if (args[1] === 'm' && args[3]) return pfShow(main, ctx, decodeURIComponent(args[2]), args[3]);
-  const rolle = (folders.find(f => f.name === st.folder) || {}).role || '';
+  const ordner = folders.find(f => f.name === st.folder) || {};
+  const rolle = ordner.role || '';
   const schnellErledigt = !pfIstErledigt(st.folder) && !['sent', 'drafts', 'trash', 'junk'].includes(rolle);
+  const sel = new Set();
+  let selMode = false;
 
   const liste = async () => {
     main.innerHTML = '<div class="card"><p class="muted">Lädt ...</p></div>';
     let r;
     try { r = await api(`postfach/messages?konto=${kid}&folder=${pfEnc(st.folder)}&page=${st.page}${st.q ? '&q=' + pfEnc(st.q) : ''}`); }
     catch (e) { main.innerHTML = `<div class="card"><p>${esc(e.message)}</p></div>`; return; }
+    sel.clear();
     const gesendet = rolle === 'sent';
     main.innerHTML = `<form class="toolbar" id="pfSuche"><input class="input" name="q" placeholder="Suchen (Absender, Betreff, Text)" value="${esc(st.q)}" aria-label="Mails suchen">
         <button class="btn sm">Suchen</button>${st.q ? '<button type="button" class="btn sm" id="pfAlle">Alle zeigen</button>' : ''}
-        <span class="muted small">${r.total} Mail${r.total === 1 ? '' : 's'}</span></form>
-      <div class="card pf-list">${r.items.map(m => `<a class="pf-row ${m.seen ? '' : 'unread'}" href="${pre}/m/${pfEnc(st.folder)}/${m.uid}">
+        <span class="muted small">${r.total} Mail${r.total === 1 ? '' : 's'}</span>
+        ${r.items.length ? `<button type="button" class="btn sm" id="pfSelMode">${selMode ? 'Fertig' : 'Auswählen'}</button>` : ''}
+        ${r.items.some(m => !m.seen) ? '<button type="button" class="btn sm" id="pfAllRead" title="Alle Mails in diesem Ordner als gelesen markieren">Alle gelesen</button>' : ''}
+        ${rolle === '' ? '<button type="button" class="btn sm" id="pfOrdnerEdit">Ordner bearbeiten</button>' : ''}</form>
+      <div id="pfBulk"></div>
+      <div class="card pf-list${selMode ? ' sel' : ''}">${r.items.map(m => `<a class="pf-row ${m.seen ? '' : 'unread'}" href="${pre}/m/${pfEnc(st.folder)}/${m.uid}" data-uid="${m.uid}">
+          ${selMode ? '<span class="pf-check" aria-hidden="true"></span>' : ''}
           <span class="pf-from">${esc(pfName(gesendet ? m.to : m.from))}</span>
           <span class="pf-subj">${m.inbox === 'neu' ? '<span class="badge bad">neu</span> ' : ''}${m.answered ? '<span class="badge plain" title="beantwortet">beantwortet</span> ' : ''}${esc(m.subject)}
             ${m.attachment ? ' <span class="badge plain">Anhang</span>' : ''}${m.kunde ? ` <span class="badge ok">${esc(m.kunde)}</span>` : ''}</span>
-          <span class="pf-date">${pfDate(m.date)}${schnellErledigt ? `<button type="button" class="pf-done" data-done="${m.uid}" title="Erledigt: in den Ordner Erledigt verschieben" aria-label="Erledigt">✓</button>` : ''}</span></a>`).join('')
+          <span class="pf-date">${pfDate(m.date)}${schnellErledigt && !selMode ? `<button type="button" class="pf-done" data-done="${m.uid}" title="Erledigt: in einen Ordner verschieben" aria-label="Erledigt">✓</button>` : ''}</span></a>`).join('')
           || '<p class="muted pf-leer">Keine Mails.</p>'}</div>
       ${r.pages > 1 ? `<div class="btn-row">${st.page > 0 ? '<button class="btn sm" id="pfNeuer">Neuere</button>' : ''}<span class="muted small">Seite ${r.page + 1} von ${r.pages}</span>
         ${st.page < r.pages - 1 ? '<button class="btn sm" id="pfAelter">Ältere</button>' : ''}</div>` : ''}`;
+    const bulk = () => {
+      $('#pfBulk').innerHTML = selMode ? `<div class="toolbar pf-bulk"><b>${sel.size} ausgewählt</b>
+        <button type="button" class="btn sm" data-bulk="alle">Alle auf dieser Seite</button>
+        ${sel.size ? `<button type="button" class="btn sm" data-bulk="gelesen">Gelesen</button><button type="button" class="btn sm" data-bulk="ungelesen">Ungelesen</button>
+          ${schnellErledigt ? '<button type="button" class="btn sm" data-bulk="erledigt">Erledigt</button>' : ''}<button type="button" class="btn sm" data-bulk="verschieben">Verschieben</button>
+          <button type="button" class="btn sm danger" data-bulk="loeschen">Löschen</button>` : '<span class="muted small">Mails antippen, um sie zu markieren</span>'}</div>` : '';
+      $$('.pf-row', main).forEach(a => a.classList.toggle('picked', sel.has(Number(a.dataset.uid))));
+    };
+    bulk();
     $('#pfSuche').addEventListener('submit', (ev) => { ev.preventDefault(); st.q = ev.target.elements.q.value.trim(); st.page = 0; liste(); });
     $('#pfAlle')?.addEventListener('click', () => { st.q = ''; st.page = 0; liste(); });
     $('#pfNeuer')?.addEventListener('click', () => { st.page--; liste(); });
     $('#pfAelter')?.addEventListener('click', () => { st.page++; liste(); });
-    $$('[data-done]', main).forEach(b => b.addEventListener('click', async (ev) => {
-      ev.preventDefault(); ev.stopPropagation(); b.disabled = true;
-      try { const x = await api('postfach/handled', 'POST', { konto: kid, folder: st.folder, uid: Number(b.dataset.done) }); toast(x.note || 'Erledigt'); badgeSync(); liste(); }
-      catch (e) { toast(e.message); b.disabled = false; }
-    }));
+    $('#pfSelMode')?.addEventListener('click', () => { selMode = !selMode; liste(); });
+    $('#pfOrdnerEdit')?.addEventListener('click', () => pfOrdnerDialog(ctx, ordner));
+    $('#pfAllRead')?.addEventListener('click', async () => {
+      try { const x = await api('postfach/allread', 'POST', { konto: kid, folder: st.folder }); toast(`${x.count} als gelesen markiert`); badgeSync(); router(); } catch (e) { toast(e.message); }
+    });
+    main.querySelector('.pf-list').addEventListener('click', async (ev) => {
+      const done = ev.target.closest('[data-done]');
+      const row = ev.target.closest('.pf-row');
+      if (done) {
+        ev.preventDefault(); ev.stopPropagation();
+        const ziel = await pfZiel(ctx, 'Erledigt: wohin damit?', st.folder, false);
+        if (ziel === null) return;
+        done.disabled = true;
+        try { const x = await api('postfach/handled', 'POST', { konto: kid, folder: st.folder, uid: Number(done.dataset.done), dest: ziel }); toast(x.note || 'Erledigt'); badgeSync(); liste(); }
+        catch (e) { toast(e.message); done.disabled = false; }
+        return;
+      }
+      if (selMode && row) {   // im Auswahlmodus markiert ein Tippen die Zeile, statt sie zu öffnen
+        ev.preventDefault();
+        const u = Number(row.dataset.uid);
+        sel.has(u) ? sel.delete(u) : sel.add(u);
+        bulk();
+      }
+    });
+    $('#pfBulk').addEventListener('click', async (ev) => {
+      const was = ev.target.closest('[data-bulk]')?.dataset.bulk;
+      if (!was) return;
+      if (was === 'alle') { r.items.forEach(m => sel.add(m.uid)); return bulk(); }
+      const uids = [...sel];
+      let ziel = '';
+      if (was === 'erledigt' || was === 'verschieben') {
+        ziel = await pfZiel(ctx, was === 'erledigt' ? 'Erledigt: wohin damit?' : 'Verschieben nach', st.folder, was === 'verschieben');
+        if (ziel === null || (was === 'verschieben' && !ziel)) return;
+      }
+      if (was === 'loeschen' && !confirm(`${uids.length} Mail${uids.length === 1 ? '' : 's'} löschen? Sie kommen in den Papierkorb, im Papierkorb selbst werden sie endgültig gelöscht.`)) return;
+      // shortcut: eine Anfrage je Mail (jede mit eigener IMAP-Anmeldung), reicht für eine Seite mit 40 Mails
+      let ok = 0;
+      for (const uid of uids) {
+        try {
+          if (was === 'gelesen' || was === 'ungelesen') await api('postfach/flag', 'POST', { konto: kid, folder: st.folder, uid, flag: 'seen', value: was === 'gelesen' });
+          if (was === 'erledigt') await api('postfach/handled', 'POST', { konto: kid, folder: st.folder, uid, dest: ziel });
+          if (was === 'verschieben') await api('postfach/move', 'POST', { konto: kid, folder: st.folder, uid, target: ziel });
+          if (was === 'loeschen') await api('postfach/delete', 'POST', { konto: kid, folder: st.folder, uid });
+          ok++;
+        } catch (e) { toast(e.message); }
+      }
+      toast(`${ok} von ${uids.length} erledigt`);
+      selMode = false;
+      badgeSync();
+      if (was === 'gelesen' || was === 'ungelesen') liste(); else router();
+    });
   };
   liste();
   refreshMailBadge();
 };
+
+/* Zielordner wählen: für Erledigt (Erledigt, Archiv, eigene Ordner) oder Verschieben (alle außer Entwürfe und Gesendet).
+   Liefert den Ordnernamen, '' für den Standard Erledigt oder null bei Abbruch */
+function pfZiel(ctx, titel, aktuell, alle) {
+  const dlg = $('#modal');
+  const liste = ctx.folders.filter(f => f.name !== aktuell && !['drafts', 'sent'].includes(f.role) && (alle || !['trash', 'junk', 'inbox'].includes(f.role)));
+  return new Promise((fertig) => {
+    let wert = null;
+    dlg.innerHTML = `<div class="modal-box"><h2>${esc(titel)}</h2><div class="pf-dest">${alle ? '' : '<button type="button" class="pf-dest-btn" data-ziel=""><b>Erledigt</b> <span class="muted small">Standard</span></button>'}
+      ${liste.filter(f => alle || !pfIstErledigt(f.name)).map(f => `<button type="button" class="pf-dest-btn${f.depth ? ' sub d' + Math.min(4, f.depth) : ''}" data-ziel="${esc(f.name)}">${esc(f.label)}</button>`).join('')}</div>
+      <div class="modal-foot"><span></span><button type="button" class="btn" id="pzZu">Abbrechen</button></div></div>`;
+    dlg.addEventListener('close', () => fertig(wert), { once: true });
+    $('#pzZu').addEventListener('click', () => dlg.close());
+    $('.pf-dest', dlg).addEventListener('click', (ev) => { const b = ev.target.closest('[data-ziel]'); if (b) { wert = b.dataset.ziel; dlg.close(); } });
+    dlg.showModal();
+  });
+}
+
+/* Eigene Ordner: anlegen (auch als Unterordner), umbenennen, verschieben, löschen (nur leer) */
+function pfOrdnerDialog(ctx, f) {
+  const dlg = $('#modal');
+  const eigene = ctx.folders.filter(x => x.role === '' && (!f || (x.name !== f.name && !x.name.startsWith(f.name + (f.delim || '.')))));
+  const elter = f ? (ctx.folders.find(x => f.delim && f.name.startsWith(x.name + f.delim) && f.name.slice(x.name.length + 1).indexOf(f.delim) < 0 && x.role === '') || {}).name || '' : '';
+  dlg.innerHTML = `<form class="modal-box"><h2>${f ? 'Ordner bearbeiten' : 'Neuer Ordner'}</h2>
+    <div class="field"><label for="po_name">Name</label><input class="input" id="po_name" maxlength="60" value="${esc(f ? f.label : '')}" required></div>
+    <div class="field"><label for="po_parent">Liegt in</label><select class="input" id="po_parent"><option value="">oberste Ebene</option>
+      ${eigene.map(x => `<option value="${esc(x.name)}"${x.name === elter ? ' selected' : ''}>${'  '.repeat(x.depth || 0)}${esc(x.label)}</option>`).join('')}</select></div>
+    <p class="muted small">Ohne Punkt, Schrägstrich, Stern, Prozent und Anführungszeichen. Unterordner ziehen beim Verschieben mit.</p>
+    <div class="modal-foot"><span>${f ? '<button type="button" class="btn danger" id="poDel">Löschen</button>' : ''}</span>
+      <span class="btn-row"><button type="button" class="btn" id="poZu">Abbrechen</button><button class="btn primary">Speichern</button></span></div></form>`;
+  const senden = async (body) => {
+    try {
+      const r = await api('postfach/folder', 'POST', { konto: ctx.kid, ...body });
+      dlg.close();
+      toast(body.action === 'delete' ? 'Ordner gelöscht' : 'Gespeichert');
+      location.hash = `#/mail/${ctx.kid}/f/${pfEnc(body.action === 'delete' ? 'INBOX' : r.name)}`;
+    } catch (e) { toast(e.message); }
+  };
+  $('#poZu').addEventListener('click', () => dlg.close());
+  $('#poDel')?.addEventListener('click', () => { if (confirm('Diesen Ordner löschen? Das geht nur, wenn er leer ist.')) senden({ action: 'delete', folder: f.name }); });
+  $('form', dlg).addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    senden({ action: f ? 'rename' : 'create', folder: f ? f.name : '', name: $('#po_name').value, parent: $('#po_parent').value });
+  });
+  dlg.showModal();
+}
+
+/* Verteiler: gespeicherte Empfängerlisten, beim Schreiben einfügen */
+async function pfVerteiler() {
+  const listen = await api('mail_verteiler');
+  const felder = [
+    { key: 'name', label: 'Name', required: true, full: true },
+    { key: 'adressen', label: 'Adressen (eine je Zeile)', type: 'textarea', full: true },
+    { key: 'sort', label: 'Reihenfolge', type: 'number' },
+  ];
+  const dlg = $('#modal');
+  const n = v => (v.adressen || '').split('\n').filter(Boolean).length;
+  dlg.innerHTML = `<div class="modal-box"><h2>Verteiler</h2>
+    ${listen.length ? `<ul class="kontakte">${listen.map(v => `<li><button type="button" class="linkbtn" data-vt="${v.id}"><b>${esc(v.name)}</b></button>
+      <span class="muted small">${n(v)} Adresse${n(v) === 1 ? '' : 'n'}</span></li>`).join('')}</ul>` : '<p class="muted">Noch kein Verteiler.</p>'}
+    <p class="muted small">Beim Schreiben einer Mail lässt sich ein Verteiler einfügen. Mit "An jeden einzeln senden" sieht jede Person nur sich als Empfänger.</p>
+    <div class="modal-foot"><button type="button" class="btn" id="vtNeu">Verteiler anlegen</button><button type="button" class="btn" id="vtZu">Schließen</button></div></div>`;
+  const nachher = () => pfVerteiler();
+  $('#vtZu').addEventListener('click', () => dlg.close());
+  $('#vtNeu').addEventListener('click', () => dlg.close() || editRecord('mail_verteiler', 'Verteiler anlegen', felder, {}, { danach: nachher }));
+  $('.kontakte', dlg)?.addEventListener('click', (ev) => {
+    const id = ev.target.closest('[data-vt]')?.dataset.vt;
+    if (id) { dlg.close(); editRecord('mail_verteiler', 'Verteiler bearbeiten', felder, byId(listen, id), { danach: nachher }); }
+  });
+  if (!dlg.open) dlg.showModal();
+}
 
 async function pfShow(main, ctx, folder, uid) {
   let m;
@@ -1139,7 +1352,9 @@ async function pfShow(main, ctx, folder, uid) {
   main.innerHTML = `<div class="card pf-msg">
       <div class="btn-row pf-knoepfe"><a class="btn sm" href="${zurueck}">Zurück</a>
         <button class="btn sm primary" id="pmAntw">Antworten</button><button class="btn sm" id="pmAlle">Allen antworten</button><button class="btn sm" id="pmWeiter">Weiterleiten</button>
-        ${pfIstErledigt(folder) ? '' : '<button class="btn sm" id="pmErledigt" title="In den Ordner Erledigt verschieben">Erledigt</button>'}
+        ${m.draft ? '<button class="btn sm primary" id="pmEntwurf">Weiter bearbeiten</button>' : ''}
+        ${pfIstErledigt(folder) ? '' : '<button class="btn sm" id="pmErledigt" title="In einen Ordner verschieben und als erledigt markieren">Erledigt</button>'}
+        <button class="btn sm" id="pmMove">Verschieben</button>
         <button class="btn sm" id="pmUngelesen">Als ungelesen</button><button class="btn sm danger" id="pmLoeschen">Löschen</button></div>
       <div class="pf-tasks">
         ${m.kunde ? `<span class="badge ok">Kunde: ${esc(m.kunde.kunde)}</span><span class="small muted">über ${esc(m.kunde.kontakt)}</span>` : ''}
@@ -1168,9 +1383,19 @@ async function pfShow(main, ctx, folder, uid) {
     quote: { head: `---------- Weitergeleitete Nachricht ----------\nVon: ${m.from}\nDatum: ${m.date}\nBetreff: ${m.subject}\nAn: ${m.to}`, text: m.text || '', forward: true },
     note: m.attachments.length ? 'Anhänge werden nicht mit weitergeleitet. Bei Bedarf herunterladen und selbst anhängen.' : '' }));
   $('#pmErledigt')?.addEventListener('click', async () => {
-    try { const r = await api('postfach/handled', 'POST', { konto: ctx.kid, folder, uid: m.uid }); toast(r.note || 'Erledigt und in den Ordner Erledigt verschoben'); badgeSync(); location.hash = zurueck; }
+    const ziel = await pfZiel(ctx, 'Erledigt: wohin damit?', folder, false);
+    if (ziel === null) return;
+    try { const r = await api('postfach/handled', 'POST', { konto: ctx.kid, folder, uid: m.uid, dest: ziel }); toast(r.note || 'Erledigt und verschoben'); badgeSync(); location.hash = zurueck; }
     catch (e) { toast(e.message); }
   });
+  $('#pmMove').addEventListener('click', async () => {
+    const ziel = await pfZiel(ctx, 'Verschieben nach', folder, true);
+    if (!ziel) return;
+    try { await api('postfach/move', 'POST', { konto: ctx.kid, folder, uid: m.uid, target: ziel }); toast('Verschoben'); badgeSync(); location.hash = zurueck; }
+    catch (e) { toast(e.message); }
+  });
+  $('#pmEntwurf')?.addEventListener('click', () => pfCompose(ctx, { to: m.to, cc: m.cc, subject: m.subject === '(ohne Betreff)' ? '' : m.subject, body: m.text || '',
+    draft: { folder, uid: m.uid } }));
   $('#pmUngelesen').addEventListener('click', async () => { await api('postfach/flag', 'POST', { konto: ctx.kid, folder, uid: m.uid, flag: 'seen', value: false }); toast('Als ungelesen markiert'); location.hash = zurueck; });
   $('#pmLoeschen').addEventListener('click', async () => {
     if (!confirm('Diese Mail löschen? Sie kommt in den Papierkorb, im Papierkorb selbst wird sie endgültig gelöscht.')) return;
@@ -1208,12 +1433,15 @@ async function pfShow(main, ctx, folder, uid) {
 
 async function pfCompose(ctx, d) {
   const dlg = $('#modal');
-  const vorlagen = await api('vorlagen').catch(() => []);
+  const [vorlagen, verteiler] = await Promise.all([api('vorlagen').catch(() => []), api('mail_verteiler').catch(() => [])]);
   const q = d.quote || null;
-  dlg.innerHTML = `<form class="modal-box" id="pcForm"><h2>${d.reply ? 'Antworten' : d.source ? 'Weiterleiten' : 'Neue Mail'}</h2>
+  dlg.innerHTML = `<form class="modal-box" id="pcForm"><h2>${d.reply ? 'Antworten' : d.source ? 'Weiterleiten' : d.draft ? 'Entwurf' : 'Neue Mail'}</h2>
     ${ctx.konten.length > 1 ? `<div class="field"><label for="pc_von">Absender</label><select class="input" id="pc_von">${ctx.konten.map(k => `<option value="${k.id}"${k.id === ctx.kid ? ' selected' : ''}>${esc(k.adresse)}</option>`).join('')}</select></div>`
       : `<p class="muted small">Absender: <b>${esc(ctx.info.adresse)}</b></p>`}
     <div class="field"><label for="pc_to">An</label><input class="input" id="pc_to" value="${esc(d.to || '')}" placeholder="name@beispiel.de, mehrere mit Komma" required></div>
+    ${verteiler.length ? `<div class="field"><label for="pc_vt">Verteiler einfügen</label><select class="input" id="pc_vt"><option value="">keiner</option>
+      ${verteiler.map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join('')}</select></div>` : ''}
+    <div class="field"><label class="check"><input type="checkbox" id="pc_einzeln"> An jeden einzeln senden (jede Person sieht nur sich, bis 200 Empfänger)</label></div>
     <div class="field"><label for="pc_cc">Cc (optional)</label><input class="input" id="pc_cc" value="${esc(d.cc || '')}"></div>
     <div class="field"><label for="pc_subj">Betreff</label><input class="input" id="pc_subj" value="${esc(d.subject || '')}" maxlength="250" required></div>
     ${vorlagen.length ? `<div class="field"><label for="pc_vorlage">Textvorlage einfügen</label><select class="input" id="pc_vorlage"><option value="">keine</option>
@@ -1223,11 +1451,45 @@ async function pfCompose(ctx, d) {
     ${ctx.info.signatur ? `<div class="field"><label class="check"><input type="checkbox" id="pc_sig" checked> Signatur anhängen</label><pre class="pf-sig" id="pc_sigtext">${esc(ctx.info.signatur)}</pre></div>` : ''}
     ${q ? `<details><summary class="small">${q.forward ? 'Weitergeleitete Nachricht' : 'Ursprüngliche Nachricht'} (wird angehängt)</summary><pre class="pf-text pf-zitat">${esc(q.head + '\n' + q.text)}</pre></details>` : ''}
     <p class="muted small">Die Mail landet zusätzlich im Ordner Gesendet des Kontos, über das sie verschickt wird.</p>
-    <div class="modal-foot"><span></span><span class="btn-row"><button type="button" class="btn" id="pcZu">Abbrechen</button><button class="btn primary" id="pcSend">Senden</button></span></div></form>`;
+    <div class="modal-foot" id="pcFoot"><button type="button" class="btn" id="pcDraft">Als Entwurf speichern</button><span class="btn-row"><button type="button" class="btn" id="pcZu">Abbrechen</button>
+      <button class="btn primary" id="pcSend">Senden</button></span></div></form>`;
   dlg.showModal();
   $('#pc_body').focus();
-  $('#pcZu').addEventListener('click', () => dlg.close());
+  const felder = ['pc_to', 'pc_cc', 'pc_subj', 'pc_body'];
+  const stand = () => felder.map(id => $('#' + id).value).join('\u0000');
+  const anfang = stand();
+  let fertig = false;
+  const entwurf = async () => {
+    try {
+      await api('postfach/draft', 'POST', { konto: ctx.kid, to: $('#pc_to').value, cc: $('#pc_cc').value, subject: $('#pc_subj').value, body: $('#pc_body').value,
+        replace: d.draft || null });
+      fertig = true; dlg.close(); toast('Als Entwurf gespeichert');
+      if (d.draft) router();
+    } catch (e) { toast(e.message); }
+  };
+  // Schließen einer geänderten Mail fragt nach (Hub 5.11): als Entwurf speichern, verwerfen oder weiter schreiben
+  const schliessen = () => {
+    if (fertig || stand() === anfang) { fertig = true; return dlg.close(); }
+    $('#pcFoot').innerHTML = `<span class="small">Die Mail ist geändert.</span><span class="btn-row"><button type="button" class="btn" id="pcWeg">Verwerfen</button>
+      <button type="button" class="btn" id="pcWeiter">Weiter schreiben</button><button type="button" class="btn primary" id="pcDraft2">Als Entwurf speichern</button></span>`;
+    $('#pcWeg').addEventListener('click', () => { fertig = true; dlg.close(); });
+    $('#pcWeiter').addEventListener('click', () => { $('#pcFoot').innerHTML = fuss; binden(); });
+    $('#pcDraft2').addEventListener('click', entwurf);
+  };
+  const fuss = $('#pcFoot').innerHTML;
+  const binden = () => { $('#pcZu').addEventListener('click', schliessen); $('#pcDraft').addEventListener('click', entwurf); };
+  binden();
+  dlg.addEventListener('cancel', (ev) => { if (!fertig && stand() !== anfang) { ev.preventDefault(); schliessen(); } });   // Esc
+  dlg.addEventListener('close', () => { fertig = true; }, { once: true });   // der Dialog wird wiederverwendet: danach greift die Esc-Abfrage nicht mehr
   $('#pc_sig')?.addEventListener('change', (e) => $('#pc_sigtext').classList.toggle('hidden', !e.target.checked));
+  $('#pc_vt')?.addEventListener('change', (e) => {
+    const v = byId(verteiler, e.target.value);
+    if (!v) return;
+    const da = $('#pc_to').value.split(',').map(x => x.trim()).filter(Boolean);
+    $('#pc_to').value = [...new Set([...da, ...v.adressen.split('\n').filter(Boolean)])].join(', ');
+    if (v.adressen.split('\n').filter(Boolean).length > 1) $('#pc_einzeln').checked = true;
+    e.target.value = '';
+  });
   $('#pc_vorlage')?.addEventListener('change', (e) => {
     const v = byId(vorlagen, e.target.value);
     if (!v) return;
@@ -1240,9 +1502,10 @@ async function pfCompose(ctx, d) {
     const btn = $('#pcSend'); btn.disabled = true; btn.textContent = 'Wird gesendet ...';
     try {
       const r = await api('postfach/send', 'POST', { konto: ctx.kid, von: $('#pc_von') ? Number($('#pc_von').value) : ctx.kid, to: $('#pc_to').value, cc: $('#pc_cc').value,
-        subject: $('#pc_subj').value, body: $('#pc_body').value, quote: q, signature: $('#pc_sig') ? $('#pc_sig').checked : false, reply: d.reply || null, source: d.source || null });
-      dlg.close(); toast(r.note || 'Mail gesendet'); badgeSync();
-      if (d.reply || d.source) router();
+        subject: $('#pc_subj').value, body: $('#pc_body').value, quote: q, signature: $('#pc_sig') ? $('#pc_sig').checked : false, reply: d.reply || null, source: d.source || null,
+        separate: $('#pc_einzeln').checked, draft: d.draft || null });
+      fertig = true; dlg.close(); toast(r.note || 'Mail gesendet'); badgeSync();
+      if (d.reply || d.source || d.draft) router();
     } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = 'Senden'; }
   });
 }
@@ -2228,3 +2491,35 @@ async function packlistenKarte(box) {
     } catch (e) { toast(e.message); }
   });
 }
+
+
+/* ---------- Notizen als Kacheln (wie im Hub): Ideen, Locations, Ausrüstung ... ---------- */
+let notizSuche = '';
+App.pages.notizen = async (view) => {
+  const notizen = await api('notizen');
+  const felder = [
+    { key: 'titel', label: 'Titel', required: true, full: true },
+    { key: 'text', label: 'Notiz', type: 'textarea', full: true },
+    { key: 'angeheftet', label: 'Oben anheften', type: 'check' },
+  ];
+  view.innerHTML = head('Notizen', 'Ideen, Locations, Ausrüstungswünsche und alles andere')
+    + `<div class="toolbar"><button class="btn primary" id="ntNeu">Notiz anlegen</button>
+      <input class="input" id="ntSuche" placeholder="Suchen" aria-label="Notizen durchsuchen" value="${esc(notizSuche)}"></div><div class="note-grid" id="ntGrid"></div>`;
+  const zeichnen = () => {
+    const t = notizSuche.toLowerCase();
+    const liste = notizen.filter(n => !t || (n.titel + ' ' + (n.text || '')).toLowerCase().includes(t));
+    $('#ntGrid').innerHTML = liste.map(n => `<button type="button" class="card note-card" data-nt="${n.id}">
+      <h3>${n.angeheftet ? '<span class="badge plain">oben</span> ' : ''}${esc(n.titel)}</h3>
+      <div class="note-prev">${esc(n.text || '')}</div><div class="note-meta">${datum(n.geaendert_am || n.erstellt_am)}</div></button>`).join('')
+      || `<p class="muted">${notizen.length ? 'Keine Notiz passt zur Suche.' : 'Noch keine Notizen.'}</p>`;
+  };
+  zeichnen();
+  $('#ntSuche').addEventListener('input', (ev) => { notizSuche = ev.target.value.trim(); zeichnen(); });
+  // Textfeld im Dialog größer, damit längere Notizen bequem bleiben
+  const groesser = (form) => { form.elements.text.rows = 14; };
+  $('#ntNeu').addEventListener('click', () => editRecord('notizen', 'Notiz anlegen', felder, {}, { bind: groesser }));
+  $('#ntGrid').addEventListener('click', (ev) => {
+    const id = ev.target.closest('[data-nt]')?.dataset.nt;
+    if (id) editRecord('notizen', 'Notiz bearbeiten', felder, byId(notizen, id), { bind: groesser });
+  });
+};

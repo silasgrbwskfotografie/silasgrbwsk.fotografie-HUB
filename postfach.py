@@ -57,13 +57,29 @@ def postfach_open(cfg):
     return m, cfg
 
 
+def imap_utf7_encode(name):
+    """Ordnernamen für IMAP kodieren (modifiziertes UTF-7, RFC 3501 5.1.3), Gegenstück zu imap_utf7_decode."""
+    out, buf = [], ""
+    for ch in name + "\x00":
+        if ch != "\x00" and not (0x20 <= ord(ch) <= 0x7e):
+            buf += ch
+            continue
+        if buf:
+            out.append("&" + base64.b64encode(buf.encode("utf-16-be")).decode().rstrip("=").replace("/", ",") + "-")
+            buf = ""
+        if ch != "\x00":
+            out.append("&-" if ch == "&" else ch)
+    return "".join(out)
+
+
 def postfach_folders(m):
+    """Ordnerliste mit Rolle, Trennzeichen und Ebene (Unterordner direkt unter ihrem Ordner, wie Hub 5.20)."""
     typ, data = m.list()
     out = []
     for line in data or []:
         if not isinstance(line, bytes):
             continue
-        mm = re.match(rb'\((?P<flags>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)$', line)
+        mm = re.match(rb'\((?P<flags>[^)]*)\) (?:"(?P<delim>[^"]*)"|NIL) (?P<name>.+)$', line)
         if not mm:
             continue
         raw = mm.group("name").decode("utf-8", "replace").strip()
@@ -77,10 +93,39 @@ def postfach_folders(m):
         role = "inbox" if raw.upper() == "INBOX" else next((r for r in ("sent", "trash", "drafts", "junk", "archive") if f"\\{r}" in flags), "")
         if not role:
             role = next((r for r, names in PF_ROLE_NAMES.items() if short in names), "")
-        out.append({"name": raw, "label": PF_FOLDER_LABELS.get(role, label), "role": role})
+        delim = (mm.group("delim") or b"").decode("utf-8", "replace").replace("\\\\", "\\")
+        parts = [imap_utf7_decode(x) for x in (raw.split(delim) if delim else [raw])]
+        if len(parts) > 1 and parts[0].upper() == "INBOX":   # persönlicher Namensraum „INBOX.“ ist keine eigene Ebene
+            parts = parts[1:]
+        out.append({"name": raw, "label": PF_FOLDER_LABELS.get(role, parts[-1] if role == "" else label), "role": role,
+                    "delim": delim, "depth": len(parts) - 1 if role == "" else 0, "path": [x.lower() for x in parts]})
     order = ["inbox", "done", "sent", "drafts", "archive", "junk", "trash", ""]
-    out.sort(key=lambda f: (order.index(f["role"]), f["label"].lower()))
+    out.sort(key=lambda f: (order.index(f["role"]), f["path"] if f["role"] == "" else [f["label"].lower()]))
+    own = {tuple(f["path"]) for f in out if f["role"] == ""}
+    for f in out:
+        if f["depth"] and tuple(f["path"][:-1]) not in own:   # Eltern fehlen oder sind ein Standardordner: ganzen Pfad zeigen
+            f["label"], f["depth"] = " / ".join(imap_utf7_decode(x) for x in f["name"].split(f["delim"])[-len(f["path"]):]), 0
+        del f["path"]
     return out
+
+
+def pf_create_folder(m, name, top=True):
+    """Ordner anlegen und abonnieren. top=True: zuerst oben, sonst unterhalb des persönlichen Namensraums (z. B. „INBOX.“). Gibt den Namen zurück oder ""."""
+    names = [name]
+    if top:
+        with contextlib.suppress(Exception):   # manche Anbieter erlauben Ordner nur unterhalb von „INBOX.“ (persönlicher Namensraum)
+            typ, ns = m.namespace()
+            mm = re.match(rb'\(\("([^"]*)" "([^"]*)"\)', (ns or [b""])[0] or b"")
+            if mm and mm.group(1):
+                names.append(mm.group(1).decode() + name)
+    for n in names:
+        with contextlib.suppress(Exception):
+            typ, _d = m.create(imap_quote(n))
+            if typ == "OK":
+                with contextlib.suppress(Exception):
+                    m.subscribe(imap_quote(n))
+                return n
+    return ""
 
 
 def pf_done_folder(m, create=True):
@@ -88,28 +133,22 @@ def pf_done_folder(m, create=True):
     names = [f["name"] for f in postfach_folders(m)]
     target = next((n for n in names if n.split(".")[-1].split("/")[-1].strip().lower() == PF_DONE_FOLDER.lower()), "")
     if not target and create:
-        names = [PF_DONE_FOLDER]
-        with contextlib.suppress(Exception):   # manche Anbieter erlauben Ordner nur unterhalb von „INBOX.“ (persönlicher Namensraum)
-            typ, ns = m.namespace()
-            mm = re.match(rb'\(\("([^"]*)" "([^"]*)"\)', (ns or [b""])[0] or b"")
-            if mm and mm.group(1):
-                names.append(mm.group(1).decode() + PF_DONE_FOLDER)
-        for name in names:
-            with contextlib.suppress(Exception):
-                typ, _d = m.create(imap_quote(name))
-                if typ == "OK":
-                    target = name
-                    with contextlib.suppress(Exception):
-                        m.subscribe(imap_quote(name))
-                    break
+        target = pf_create_folder(m, PF_DONE_FOLDER)
     return target
 
 
-def pf_move_to_done(folder, uid, cfg):
-    """Mail in den Ordner „Erledigt“ verschieben (anlegen, falls nötig). Gibt (Ordner, neue UID) zurück oder None."""
+def pf_move_to_done(folder, uid, cfg, dest="", any_dest=False):
+    """Mail nach „Erledigt“ verschieben (anlegen, falls nötig) oder in einen gewählten Ordner (dest, muss es geben).
+    any_dest=True (Verschieben): auch Papierkorb und Spam. Gibt (Ordner, neue UID) zurück oder None."""
     m, _ = postfach_open(cfg)
     try:
-        target = pf_done_folder(m)
+        if dest:
+            verboten = ("drafts", "sent") if any_dest else ("trash", "junk", "drafts", "sent")
+            if dest not in {f["name"] for f in postfach_folders(m) if f["role"] not in verboten}:
+                raise PostfachError("Den gewählten Ordner gibt es nicht (mehr).")
+            target = dest
+        else:
+            target = pf_done_folder(m)
         if not target:
             raise PostfachError("Ordner „Erledigt“ konnte nicht angelegt werden.")
         if folder == target:
@@ -129,7 +168,7 @@ def pf_move_to_done(folder, uid, cfg):
                 m.uid("STORE", str(uid), "+FLAGS", "(\\Deleted)")
                 m.expunge()
         if typ != "OK":
-            raise PostfachError("Verschieben nach „Erledigt“ fehlgeschlagen.")
+            raise PostfachError("Verschieben fehlgeschlagen.")
         new_uid = None
         texts = [x for x in (m.untagged_responses.pop("COPYUID", None) or []) + list(data or []) if isinstance(x, (bytes, str))]
         for t in texts:
@@ -145,6 +184,35 @@ def pf_move_to_done(folder, uid, cfg):
         with contextlib.suppress(Exception):
             m.logout()
     return target, new_uid
+
+
+MAIL_QUOTA_WARN_FREE = 200 * 1024 * 1024   # rote Warnung, wenn weniger als 0,2 GB frei sind (wie Hub 5.12)
+
+
+def pf_quota(m):
+    """Belegter Speicher über IMAP QUOTA (RFC 2087). None, wenn der Server das nicht meldet."""
+    try:
+        typ, data = m.getquotaroot("INBOX")
+    except Exception:  # noqa
+        return None
+    hit = re.search(r"STORAGE (\d+) (\d+)", repr(data)) if typ == "OK" else None
+    if not hit or not int(hit.group(2)):
+        return None
+    used, limit = int(hit.group(1)) * 1024, int(hit.group(2)) * 1024   # Angaben in KB
+    return {"used": used, "limit": limit, "warn": limit - used <= MAIL_QUOTA_WARN_FREE}
+
+
+def pf_drop_draft(m, folder, uid):
+    """Alten Entwurf entfernen, aber nur im Ordner „Entwürfe“ (sonst nichts löschen)."""
+    if not folder or folder != pf_role_folder(m, "drafts") or not str(uid).isdigit():
+        return False
+    pf_select(m, folder, readonly=False)
+    m.uid("STORE", str(uid), "+FLAGS", "(\\Deleted)")
+    try:
+        m.uid("EXPUNGE", str(uid))   # nur diese Mail (UIDPLUS)
+    except Exception:  # noqa
+        m.expunge()
+    return True
 
 
 def pf_role_folder(m, role):

@@ -56,7 +56,7 @@ import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.14"
+VERSION = "0.15"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -201,6 +201,18 @@ TABLES = {
         "groesse": "INTEGER",
         "notizen": "TEXT",
         "hochgeladen_am": "TEXT",
+    },
+    "mail_verteiler": {                                  # gespeicherte Empfängerlisten (wie mail_lists im Hub 5.13), eine Adresse je Zeile
+        "name": "TEXT NOT NULL",
+        "adressen": "TEXT",
+        "sort": "INTEGER DEFAULT 0",
+    },
+    "notizen": {                                         # freie Notizen als Kacheln (wie im Hub)
+        "titel": "TEXT NOT NULL",
+        "text": "TEXT",
+        "angeheftet": "INTEGER DEFAULT 0",
+        "erstellt_am": "TEXT",
+        "geaendert_am": "TEXT",
     },
     "vorlagen": {                                        # Nachrichtenvorlagen mit Platzhaltern {name} {spiel} {datum} {link} {ablauf}
         "name": "TEXT NOT NULL",
@@ -623,18 +635,26 @@ def datum_text(iso):
 # ---------------------------------------------------------------------------
 # Benutzer, Passwörter, Sitzungen (wie im Hub)
 # ---------------------------------------------------------------------------
+SCRYPT_N = 2 ** 15   # 32 MB pro Berechnung (wie Hub 5.23); ältere Hashes (2^14, ohne Angabe) werden beim nächsten Login erneuert
+
+
 def hash_pw(pw):
     salt = secrets.token_bytes(16)
-    h = hashlib.scrypt(pw.encode("utf-8"), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
-    return f"scrypt${salt.hex()}${h.hex()}"
+    h = hashlib.scrypt(pw.encode("utf-8"), salt=salt, n=SCRYPT_N, r=8, p=1, dklen=32, maxmem=64 * 1024 * 1024)
+    return f"scrypt{SCRYPT_N}${salt.hex()}${h.hex()}"
+
+
+def pw_needs_rehash(stored):
+    return not (stored or "").startswith(f"scrypt{SCRYPT_N}$")
 
 
 def check_pw(pw, stored):
     try:
         algo, salt, h = (stored or "").split("$")
-        if algo != "scrypt":
+        n = {"scrypt": 2 ** 14, f"scrypt{SCRYPT_N}": SCRYPT_N}.get(algo)   # nur bekannte Stärken, nie eine Angabe aus dem Hash übernehmen
+        if not n:
             return False
-        calc = hashlib.scrypt(pw.encode("utf-8"), salt=bytes.fromhex(salt), n=2 ** 14, r=8, p=1, dklen=32)
+        calc = hashlib.scrypt(pw.encode("utf-8"), salt=bytes.fromhex(salt), n=n, r=8, p=1, dklen=32, maxmem=64 * 1024 * 1024)
         return hmac.compare_digest(calc.hex(), h)
     except Exception:  # noqa
         return False
@@ -891,7 +911,7 @@ def twofa_reset(username):
 # ---------------------------------------------------------------------------
 API_TABLES = ("kunden", "kontakte", "pakete", "auftraege", "zahlungen", "lieferlinks", "vorlagen", "vertraege", "dokumente",
               "termine", "aufgaben", "aufgaben_vorlagen", "mailkonten", "mail_verweise", "ausgaben", "ausgaben_kategorien", "fahrzeuge", "fahrten",
-              "vertragsvorlagen", "vertragsdokumente", "shooting_personen")
+              "vertragsvorlagen", "vertragsdokumente", "shooting_personen", "mail_verteiler", "notizen")
 ORDER = {"kunden": "name COLLATE NOCASE, id", "kontakte": "name COLLATE NOCASE, id", "pakete": "sort, id",
          "auftraege": "datum, uhrzeit, id", "zahlungen": "auftrag_id, art = 'Zahlung', id",
          "lieferlinks": "auftrag_id, erstellt_am, id", "vorlagen": "sort, id", "vertraege": "beginn, id",
@@ -901,7 +921,8 @@ ORDER = {"kunden": "name COLLATE NOCASE, id", "kontakte": "name COLLATE NOCASE, 
          "ausgaben": "datum IS NULL DESC, datum DESC, id DESC", "ausgaben_kategorien": "sort, id",
          "fahrzeuge": "aktiv DESC, name, id", "fahrten": "datum DESC, beginn DESC, id DESC",
          "vertragsvorlagen": "aktiv DESC, sort, name, id", "vertragsdokumente": "status = 'Unterschrieben', geaendert_am DESC, id DESC",
-         "shooting_personen": "auftrag_id, rolle, name COLLATE NOCASE, id"}
+         "shooting_personen": "auftrag_id, rolle, name COLLATE NOCASE, id", "mail_verteiler": "sort, name COLLATE NOCASE, id",
+         "notizen": "angeheftet DESC, geaendert_am DESC, id DESC"}
 # Diese Felder setzt nur der Server (Preise, Fristen, Zeitstempel)
 SERVER_FIELDS = {
     "kunden": ("erstellt_am", "geaendert_am"),
@@ -917,6 +938,7 @@ SERVER_FIELDS = {
     "fahrten": ("erfasst_am", "geaendert_am", "strecke_m", "luecken", "import_datei"),
     "vertragsvorlagen": ("erstellt_am", "geaendert_am", "version"),
     "shooting_personen": ("erstellt_am", "geaendert_am"),
+    "notizen": ("erstellt_am", "geaendert_am"),
     "vertragsdokumente": ("erstellt_am", "geaendert_am", "status", "unterschriften", "pruefsumme", "abgeschlossen_am", "abschluss_ip",
                           "abschluss_geraet", "vertrag_id", "vorlage_version"),
     "auftraege": ("erstellt_am", "geaendert_am", "serie", "grundpreis_cent", "inkl_spieler", "zusatz_je_spieler_cent",
@@ -1023,6 +1045,21 @@ def check_row(conn, table, row):
                 date.fromisoformat(row["laeuft_ab_am"])
             except ValueError:
                 raise BadRequest("Bitte ein gültiges Ablaufdatum eingeben.")
+    if table == "mail_verteiler":
+        if not row.get("name"):
+            raise BadRequest("Bitte einen Namen angeben.")
+        adr = [x.strip() for x in re.split(r"[\n,;]+", row.get("adressen") or "") if x.strip()]
+        falsch = [x for x in adr if not re.fullmatch(r"[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+", x)]
+        if falsch:
+            raise BadRequest("Keine gültige Adresse: " + ", ".join(falsch[:3]))
+        if len(adr) > PF_BULK_MAX:
+            raise BadRequest(f"Höchstens {PF_BULK_MAX} Adressen je Verteiler.")
+        row["adressen"] = "\n".join(dict.fromkeys(adr))
+    if table == "notizen":
+        if not row.get("titel"):
+            raise BadRequest("Bitte einen Titel angeben.")
+        if len(row.get("text") or "") > 20000:
+            raise BadRequest("Die Notiz ist zu lang (höchstens 20.000 Zeichen).")
     if table == "vorlagen" and (not row.get("name") or not row.get("text")):
         raise BadRequest("Bitte Name und Text der Vorlage eingeben.")
     if table == "vertraege":
@@ -1587,6 +1624,42 @@ def konto_cfg(conn, kid):
 
 def aktive_konten(conn):
     return [konto_cfg(conn, r["id"]) for r in conn.execute("SELECT id FROM mailkonten WHERE IFNULL(aktiv, 1)=1 ORDER BY sort, id")]
+
+
+PF_BULK_MAX = 200    # "An jeden einzeln senden": höchstens so viele Empfänger (wie Hub 5.13)
+
+
+def pf_send_einzeln(sender, rcpts, subject, text, html, user):
+    """An jeden Empfänger eine eigene Mail, nacheinander mit kurzer Pause (Versandgrenzen der Anbieter), Kopien unter Gesendet,
+    am Ende Protokoll und Push. Läuft ab 6 Empfängern im Hintergrund."""
+    import imaplib
+    ok, failed, raws = 0, [], []
+    for a in rcpts:
+        o = {}
+        if pfm.send_mail(sender, a, subject, text, out=o, html=html):
+            failed.append(a)
+        else:
+            ok += 1
+            raws.append(o.get("raw"))
+        if len(rcpts) > 1:
+            time.sleep(1)
+    with contextlib.suppress(Exception):
+        box = pfm.postfach_open(sender)[0]
+        try:
+            sent = pfm.pf_role_folder(box, "sent")
+            for raw in raws if sent else []:
+                if raw:
+                    box.append(imap_quote(sent), "(\\Seen)", imaplib.Time2Internaldate(time.time()), raw)
+        finally:
+            with contextlib.suppress(Exception):
+                box.logout()
+    with db() as conn:
+        audit(conn, user, "Mail gesendet", "postfach", sender["id"], subject[:100],
+              {"An": f"{ok} von {len(rcpts)} einzeln" + (f", nicht verschickt: {', '.join(failed[:10])}" if failed else ""), "Von": sender["adresse"]})
+    if len(rcpts) > 5:
+        send_push_async("Einzelversand fertig", f"{subject[:60]}: {ok} von {len(rcpts)} Mails raus" + (f", {len(failed)} fehlgeschlagen" if failed else ""),
+                        "/#/mail", "einzeln")
+    return ok, failed
 
 
 def pf_mark_handled(kid, uid, aktion):
@@ -2295,6 +2368,8 @@ def speichern(conn, table, data, old, user, fest=None):
                 vals[k] = d
     row = {**(row_dict(old) if old else {}), **vals}
     check_row(conn, table, row)
+    if table == "mail_verteiler" and "adressen" in vals:
+        vals["adressen"] = row["adressen"]   # von check_row bereinigt: eine Adresse je Zeile, ohne Doppelte
     grund = sperre_pruefen(conn, table, old, row, data)
     if table == "fahrten":
         if not old:
@@ -2776,7 +2851,7 @@ class PayloadTooLarge(Exception):
 
 
 # Öffentlich erreichbare Dateien (Anmeldeseite). Alles andere unter /static nur mit Sitzung.
-PUBLIC_STATIC = {"style.css", "login.js", "icon.svg", "logo.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"}
+PUBLIC_STATIC = {"style.css", "login.js", "theme.js", "icon.svg", "logo.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -3017,6 +3092,8 @@ class Handler(BaseHTTPRequestHandler):
                     ok = False
                 need = False
                 if ok:
+                    if pw_needs_rehash(u["pw_hash"]):   # alter, schwächerer Hash: mit dem richtigen Passwort neu berechnen
+                        conn.execute("UPDATE users SET pw_hash=? WHERE id=?", (hash_pw(password), u["id"]))
                     need = twofa_enabled(conn, u["id"])
                     if not need:
                         account_ok(conn, u["id"])
@@ -3130,7 +3207,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"badge": badge_zahl(conn)})
         if method == "GET" and p == ["dashboard"]:
             with db() as conn:
-                return self.send_json(dashboard(conn, heute()))
+                try:
+                    layout = json.loads(get_setting(conn, f"dash_layout_{user['id']}") or "null")
+                except ValueError:
+                    layout = None
+                return self.send_json({**dashboard(conn, heute()), "layout": layout})
+        if method == "PUT" and p == ["dashlayout"]:   # eigene Auswahl der Startseite (wie Hub 5.16), je Konto
+            data = self.read_json().get("layout")
+            if data is None:
+                neu = None
+            else:
+                if not isinstance(data, list) or len(data) > 40:
+                    raise BadRequest("Ungültige Auswahl.")
+                neu, gesehen = [], set()
+                for w in data:
+                    k = str((w or {}).get("k") or "") if isinstance(w, dict) else ""
+                    if not re.fullmatch(r"[a-z_]{1,30}", k) or k in gesehen:
+                        raise BadRequest("Ungültige Auswahl.")
+                    gesehen.add(k)
+                    neu.append({"k": k, "an": bool(w.get("an")), "breit": bool(w.get("breit"))})
+            with db() as conn:
+                set_setting(conn, f"dash_layout_{user['id']}", json.dumps(neu) if neu is not None else "")
+            return self.send_json({"layout": neu})
         if method == "GET" and p == ["kalender"]:
             q = parse_qs(urlparse(self.path).query)
             von, bis = (q.get("von") or [""])[0], (q.get("bis") or [""])[0]
@@ -3595,11 +3693,56 @@ class Handler(BaseHTTPRequestHandler):
                     raise BadRequest("Ungültige Mail.")
                 ok = pf_mark_handled(kid, int(uid), "als erledigt markiert") if folder == "INBOX" else True
                 try:
-                    moved = pfm.pf_move_to_done(folder, int(uid), cfg)
+                    moved = pfm.pf_move_to_done(folder, int(uid), cfg, str(body.get("dest") or "")[:200])
                 except Exception as e:  # noqa
                     return self.send_json({"ok": ok, "moved": False, "note": f"Erledigt, aber nicht verschoben: {e}"})
                 return self.send_json({"ok": ok, "moved": bool(moved), "folder": moved[0] if moved else folder, "uid": moved[1] if moved else int(uid)})
+            if sub == "move" and method == "POST":   # in einen anderen Ordner verschieben (ohne Erledigt-Vermerk, wie Hub 5.21)
+                target = str(body.get("target") or "")[:200]
+                if not uid or not target or target == folder:
+                    raise BadRequest("Bitte einen anderen Ordner wählen.")
+                moved = pfm.pf_move_to_done(folder, int(uid), cfg, target, any_dest=True)
+                if folder == "INBOX":
+                    pf_mark_handled(kid, int(uid), "verschoben")
+                with PF_STATUS_LOCK:
+                    PF_STATUS["daten"] = None
+                return self.send_json({"ok": True, "folder": moved[0] if moved else folder, "uid": moved[1] if moved else int(uid)})
             m, _ = pfm.postfach_open(cfg)
+            if sub == "folder" and method == "POST":   # eigene Ordner: anlegen (auch als Unterordner), umbenennen oder verschieben, löschen (nur leer)
+                return self.pf_ordner(m, cfg, body, user)
+            if sub == "allread" and method == "POST":   # alle ungelesenen Mails des Ordners als gelesen (Hub 5.04)
+                pfm.pf_select(m, folder, readonly=False)
+                typ, res = m.uid("SEARCH", None, "UNSEEN")
+                uids = (res[0] or b"").split() if typ == "OK" and res else []
+                for i in range(0, len(uids), 500):   # in Blöcken, damit der Befehl nicht zu lang wird
+                    m.uid("STORE", b",".join(uids[i:i + 500]).decode(), "+FLAGS", "(\\Seen)")
+                with PF_STATUS_LOCK:
+                    PF_STATUS["daten"] = None
+                return self.send_json({"ok": True, "count": len(uids)})
+            if sub == "draft" and method == "POST":   # Entwurf im Ordner Entwürfe speichern, der alte Entwurf wird ersetzt (Hub 5.11)
+                import imaplib
+                from email.message import EmailMessage
+                from email.utils import formatdate, make_msgid
+                drafts = pfm.pf_role_folder(m, "drafts")
+                if not drafts:
+                    raise BadRequest("Dieses Postfach hat keinen Ordner für Entwürfe.")
+                one = lambda k, n: re.sub(r"[\r\n]+", " ", str(body.get(k) or "")).strip()[:n]   # noqa: E731 keine Zeilenumbrüche in Kopfzeilen
+                msg = EmailMessage()
+                msg["From"] = pfm.mail_sender(cfg)[0]
+                for kopf, key in (("To", "to"), ("Cc", "cc")):
+                    if one(key, 2000):
+                        msg[kopf] = one(key, 2000)
+                msg["Subject"] = one("subject", 250)
+                msg["Date"], msg["Message-ID"] = formatdate(localtime=True), make_msgid()
+                msg.set_content(str(body.get("body") or "")[:100000])
+                typ, _ = m.append(imap_quote(drafts), "(\\Draft \\Seen)", imaplib.Time2Internaldate(time.time()), msg.as_bytes())
+                if typ != "OK":
+                    raise BadRequest("Entwurf konnte nicht gespeichert werden.")
+                old = body.get("replace") if isinstance(body.get("replace"), dict) else {}
+                if old:
+                    with contextlib.suppress(Exception):
+                        pfm.pf_drop_draft(m, str(old.get("folder") or "")[:200], old.get("uid"))
+                return self.send_json({"ok": True, "folder": drafts})
             if sub == "folders" and method == "GET":
                 if not pfm.pf_done_folder(m, create=False):   # Ordner "Erledigt" immer anzeigen
                     with contextlib.suppress(Exception):
@@ -3615,7 +3758,7 @@ class Handler(BaseHTTPRequestHandler):
                 with db() as conn:
                     konten = [{"id": k["id"], "name": k["name"], "adresse": k["adresse"]} for k in aktive_konten(conn)]
                 return self.send_json({"folders": folders, "konto": kid, "adresse": cfg["adresse"], "name": cfg["name"], "konten": konten,
-                                       "signatur": cfg["signatur"]})
+                                       "signatur": cfg["signatur"], "quota": pfm.pf_quota(m)})
             if sub == "messages" and method == "GET":
                 from email import policy
                 from email.parser import BytesHeaderParser
@@ -3670,7 +3813,7 @@ class Handler(BaseHTTPRequestHandler):
                                        "from": pf_head(msg.get("From")), "to": pf_head(msg.get("To")), "cc": pf_head(msg.get("Cc")),
                                        "reply_to": pf_head(msg.get("Reply-To")), "subject": pf_head(msg.get("Subject")) or "(ohne Betreff)",
                                        "date": msg.get("Date") or "", "text": pfm.pf_text(msg), "attachments": pfm.pf_attachments(msg),
-                                       "answered": b"\\Answered" in flags})
+                                       "answered": b"\\Answered" in flags, "draft": b"\\Draft" in flags})
             if sub == "finde" and method == "GET":   # Mail zu einem Verweis wiederfinden (sie kann inzwischen in Erledigt liegen)
                 with db() as conn:
                     v = conn.execute("SELECT * FROM mail_verweise WHERE id=? AND konto_id=?", (int(q.get("verweis") or 0), kid)).fetchone()
@@ -3751,12 +3894,16 @@ class Handler(BaseHTTPRequestHandler):
             out = [a for _, a in getaddresses([str(v or "")]) if a]
             return out if all(re.fullmatch(addr_re, a) for a in out) else None
         to, cc = addrs(data.get("to")), addrs(data.get("cc"))
+        separate = bool(data.get("separate")) and bool(to) and len(to) > 1   # an jeden einzeln: jede Mail nennt nur den eigenen Empfänger
         subject = str(data.get("subject") or "").strip()[:250]
         text_body = str(data.get("body") or "")[:100000]
         qd = data.get("quote") if isinstance(data.get("quote"), dict) else {}
         q_head, q_text, q_fwd = str(qd.get("head") or "")[:2000], str(qd.get("text") or "")[:200000], bool(qd.get("forward"))
-        if not to or cc is None or len(to) + len(cc) > 20:
-            raise BadRequest("Bitte gültige Empfänger angeben (mehrere mit Komma, höchstens 20).")
+        if separate:
+            to = list(dict.fromkeys(to + (cc or [])))
+            cc = []
+        if not to or cc is None or len(to) + len(cc) > (PF_BULK_MAX if separate else 20):
+            raise BadRequest(f"Bitte gültige Empfänger angeben (mehrere mit Komma, höchstens 20, einzeln senden bis {PF_BULK_MAX}).")
         if not subject or not text_body.strip():
             raise BadRequest("Bitte Betreff und Text ausfüllen.")
         von = str(data.get("von") or cfg["id"])
@@ -3780,6 +3927,19 @@ class Handler(BaseHTTPRequestHandler):
                 + ((f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#555555;margin-top:20px;">{para(q_head)}</div>'
                     f'<blockquote style="margin:6px 0 0;padding-left:12px;border-left:3px solid #dddddd;color:#555555;font-family:Arial,Helvetica,sans-serif;font-size:13px;">{para(q_text)}</blockquote>')
                    if (q_head or q_text) else ""))
+        draft = data.get("draft") if isinstance(data.get("draft"), dict) else None
+        if draft:   # gesendeter Entwurf verschwindet aus Entwürfe
+            with contextlib.suppress(Exception):
+                pfm.pf_drop_draft(m, str(draft.get("folder") or "")[:200], draft.get("uid"))
+        if separate:
+            if len(to) > 5:
+                threading.Thread(target=pf_send_einzeln, args=(sender, to, subject, text, html, user), daemon=True).start()
+                return self.send_json({"ok": True, "von": sender["adresse"],
+                                       "note": f"{len(to)} Mails werden jetzt einzeln verschickt. Du bekommst eine Nachricht, wenn alle raus sind."})
+            ok, failed = pf_send_einzeln(sender, to, subject, text, html, user)
+            if not ok:
+                raise BadRequest("Versand fehlgeschlagen.")
+            return self.send_json({"ok": True, "von": sender["adresse"], "note": f"{ok} Mails einzeln verschickt" + (f", nicht an: {', '.join(failed)}" if failed else "")})
         out = {}
         err = pfm.send_mail(sender, ", ".join(to), subject, text, headers=headers, cc=cc, out=out, html=html)
         if err:
@@ -3810,6 +3970,77 @@ class Handler(BaseHTTPRequestHandler):
         with db() as conn:
             audit(conn, user, "Mail gesendet", "postfach", sender["id"], subject[:100], {"An": ", ".join(to + cc), "Von": sender["adresse"]})
         return self.send_json({"ok": True, "note": note, "von": sender["adresse"]})
+
+    def pf_ordner(self, m, cfg, body, user):
+        """Eigene Ordner anlegen, umbenennen oder verschieben, löschen (nur leer, ohne Unterordner), wie Hub 5.20/5.21."""
+        action = str(body.get("action") or "create")
+        name = re.sub(r"\s+", " ", str(body.get("name") or "")).strip()
+        parent = str(body.get("parent") or "")[:200]
+        folders = pfm.postfach_folders(m)
+        old = str(body.get("folder") or "")[:200]
+        cur = next((x for x in folders if x["name"] == old and x["role"] == ""), None)
+        wer = {"Postfach": cfg["adresse"]}
+        if action not in ("create", "rename", "delete"):
+            raise BadRequest("Unbekannte Aktion.")
+        if action in ("rename", "delete") and not cur:
+            raise BadRequest("Nur eigene Ordner lassen sich bearbeiten. Bitte die Seite neu laden.")
+        if action == "delete":
+            if cur["delim"] and any(x["name"].startswith(old + cur["delim"]) for x in folders):
+                raise BadRequest("Der Ordner hat noch Unterordner. Bitte diese zuerst löschen oder verschieben.")
+            typ, data = m.status(imap_quote(old), "(MESSAGES)")
+            cnt = re.search(rb"MESSAGES (\d+)", data[0] if data and isinstance(data[0], bytes) else b"")
+            if not cnt or int(cnt.group(1)):
+                raise BadRequest(f"Der Ordner ist nicht leer ({int(cnt.group(1)) if cnt else '?'} Mails). Bitte die Mails zuerst verschieben oder löschen.")
+            with contextlib.suppress(Exception):
+                m.unsubscribe(imap_quote(old))
+            typ, _d = m.delete(imap_quote(old))
+            if typ != "OK":
+                raise BadRequest("Der Mailserver hat den Ordner nicht gelöscht.")
+            with db() as conn:
+                audit(conn, user, "Ordner gelöscht", "postfach", cfg["id"], pfm.imap_utf7_decode(old)[:100], wer)
+            return self.send_json({"ok": True})
+        par = next((x for x in folders if x["name"] == parent), None) if parent else None
+        if parent and not par:
+            raise BadRequest("Den übergeordneten Ordner gibt es nicht mehr. Bitte die Seite neu laden.")
+        delim = (par or cur or next((x for x in folders if x["delim"]), {})).get("delim") or "."
+        if not 1 <= len(name) <= 60 or any(c in name for c in {delim, ".", "/", "\\", "*", "%", '"'}) or any(ord(c) < 32 for c in name):
+            raise BadRequest("Bitte einen Namen mit höchstens 60 Zeichen, ohne Punkt, Schrägstrich, Stern, Prozent und Anführungszeichen.")
+        enc = pfm.imap_utf7_encode(name)
+        if action == "rename":
+            if par and (parent == old or parent.startswith(old + delim)):
+                raise BadRequest("Ein Ordner kann nicht in sich selbst oder seinen Unterordner verschoben werden.")
+            top = "INBOX" + delim if not par and old.upper().startswith("INBOX" + delim) else ""   # Namensraum „INBOX.“ beibehalten
+            new = par["name"] + delim + enc if par else top + enc
+            if new == old:
+                return self.send_json({"ok": True, "name": old})
+            if new.lower() != old.lower() and new.lower() in {x["name"].lower() for x in folders}:
+                raise BadRequest("Diesen Ordner gibt es schon.")
+            typ, _d = m.rename(imap_quote(old), imap_quote(new))
+            if typ != "OK":
+                raise BadRequest("Der Mailserver hat den Ordner nicht umbenannt.")
+            with contextlib.suppress(Exception):
+                m.unsubscribe(imap_quote(old))
+            for x in pfm.postfach_folders(m):   # neuer Name und Unterordner abonnieren (manche Programme zeigen nur Abonnierte)
+                if x["name"] == new or x["name"].startswith(new + delim):
+                    with contextlib.suppress(Exception):
+                        m.subscribe(imap_quote(x["name"]))
+            with db() as conn:
+                like = re.sub(r"([%_\\])", r"\\\1", old + delim) + "%"   # Verweise auf Mails ziehen mit (auch Unterordner)
+                conn.execute("UPDATE mail_verweise SET ordner=? || substr(ordner, ?) WHERE konto_id=? AND (ordner=? OR ordner LIKE ? ESCAPE '\\')",
+                             (new, len(old) + 1, cfg["id"], old, like))
+                audit(conn, user, "Ordner geändert", "postfach", cfg["id"], pfm.imap_utf7_decode(new)[:100],
+                      {"Ordner": [pfm.imap_utf7_decode(old)[:100], pfm.imap_utf7_decode(new)[:100]], **wer})
+            return self.send_json({"ok": True, "name": new})
+        lower = {pfm.imap_utf7_decode(x["name"]).lower() for x in folders}
+        full = par["name"] + delim + enc if par else enc
+        if pfm.imap_utf7_decode(full).lower() in lower or (not par and ("inbox" + delim + name).lower() in lower):
+            raise BadRequest("Diesen Ordner gibt es schon.")
+        made = pfm.pf_create_folder(m, full, top=not par)
+        if not made:
+            raise BadRequest("Der Mailserver hat den Ordner nicht angelegt.")
+        with db() as conn:
+            audit(conn, user, "Ordner angelegt", "postfach", cfg["id"], pfm.imap_utf7_decode(made)[:100], wer)
+        return self.send_json({"ok": True, "name": made})
 
     # -- Fremder Kalender (/api/kalender/fremd) -----------------------------
     def api_fremd(self, method, p, user):

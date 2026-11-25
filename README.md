@@ -74,6 +74,17 @@ sich beim Tippen. Aus Shooting-Art und Personen ergibt sich, welche Verträge n�
 Datenschutzinformation, je Model ein Model-Release, je Location-Eigentümer ein Property-Release). "Fehlende Verträge vorbereiten"
 legt die angehakten als Entwurf an, vorausgefüllt aus Auftrag, Kunde und Person; eine weitere Vorlage lässt sich dazunehmen.
 
+## Aus dem Emden Tigers Hub übernommen (Version 0.15)
+
+- Design wie Hub 5.19 (schlicht, flache Karten, Gold nur als Akzent), Darstellung Automatisch, Hell oder Dunkel (Umschalter oben rechts, am Handy im Menü, pro Gerät gemerkt).
+- Ab Tablet die Menüleiste oben mit Aufklappmenüs, am Handy weiter Leiste unten und Menü über "Mehr". Handy-Feinschliff wie Hub 4.81.
+- Startseite aus Widgets mit Kennzahlen-Leiste: unter "Anpassen" ein- und ausschalten, sortieren, breit stellen (gespeichert im Konto).
+- Mail: eigene Ordner und Unterordner (anlegen, umbenennen, verschieben, leer löschen), Mails verschieben, bei Erledigt den Zielordner wählen,
+  Auswählen mit Sammelaktionen, Alle gelesen, Entwürfe (beim Schließen einer geänderten Mail fragt das Tool nach), Speicheranzeige,
+  Verteiler und "An jeden einzeln senden" (bis 200 Empfänger, ab 6 im Hintergrund mit Push, wenn alle raus sind).
+- Notizen als Kacheln (Menü Organisation).
+- Passwörter mit scrypt 2^15, ältere Hashes werden beim nächsten Login erneuert.
+
 ## Sicherung
 
 Solange der Server läuft, entsteht jede Nacht eine Kopie der Datenbank unter `data/backups/studio-JJJJ-MM-TT.db`.

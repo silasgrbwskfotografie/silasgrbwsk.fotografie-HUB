@@ -45,7 +45,7 @@ function toast(msg) {
 const TITLES = {
   start: 'Start', auftraege: 'Aufträge und Spiele', kunden: 'Kunden', zahlungen: 'Zahlungen', lieferung: 'Bildauslieferung',
   vertraege: 'Verträge und Dokumente', mail: 'Mail', kalender: 'Kalender', aufgaben: 'Aufgaben', einstellungen: 'Einstellungen',
-  sicherheit: 'Sicherheit', auftrag: 'Auftrag', vertrag: 'Vertrag', unterschreiben: 'Unterschreiben', vertragsvorlagen: 'Vertragsvorlagen', planung: 'Shooting-Planung', protokoll: 'Protokoll', ausgaben: 'Ausgaben und Steuer', fahrten: 'Fahrtenbuch',
+  sicherheit: 'Sicherheit', auftrag: 'Auftrag', vertrag: 'Vertrag', unterschreiben: 'Unterschreiben', vertragsvorlagen: 'Vertragsvorlagen', planung: 'Shooting-Planung', notizen: 'Notizen', protokoll: 'Protokoll', ausgaben: 'Ausgaben und Steuer', fahrten: 'Fahrtenbuch',
 };
 const ICONS = {
   start: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
@@ -54,6 +54,9 @@ const ICONS = {
   kalender: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v4M16 3v4"/>',
   aufgaben: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M3.5 18l1.5 1.5 2.5-2.5"/>',
   mehr: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  auto: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
 };
 const TABS = ['start', 'auftraege', 'mail', 'kalender', 'aufgaben'];
 const TAB_LABELS = { start: 'Start', auftraege: 'Aufträge', mail: 'Mail', kalender: 'Kalender', aufgaben: 'Aufgaben' };
@@ -63,6 +66,70 @@ function renderTabbar() {
   $('#tabbar').innerHTML = TABS.map(t => `<a href="#/${t === 'start' ? '' : t}" data-tab="${t}">${icon(t)}<span>${TAB_LABELS[t]}</span>${t === 'mail' ? '<span class="tab-badge hidden" data-mailbadge></span>' : ''}</a>`).join('')
     + `<button type="button" id="tabMore">${icon('mehr')}<span>Mehr</span></button>`;
   $('#tabMore').addEventListener('click', () => document.body.classList.toggle('nav-open'));
+}
+
+/* ---------- Darstellung: Automatisch, Hell, Dunkel (pro Gerät gemerkt, theme.js setzt sie vor dem ersten Bild) ---------- */
+const THEME_KEY = 'studio_theme';
+const THEMES = [['auto', 'Auto', 'Automatisch'], ['light', 'Hell', 'Hell'], ['dark', 'Dunkel', 'Dunkel']];
+const THEME_ICON = { auto: 'auto', light: 'sun', dark: 'moon' };
+function themeGet() { try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'auto'; } catch { return 'auto'; } }
+function themeSet(t) {
+  try { t === 'auto' ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, t); } catch { /* ohne Speicher nur bis zum Neuladen */ }
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  themeKnoepfe();
+}
+function themeKnoepfe() {
+  const th = themeGet();
+  $$('.theme-sw, .tn-theme').forEach(box => {
+    const kurz = box.classList.contains('tn-theme');
+    box.innerHTML = THEMES.map(([k, l, lang]) => `<button type="button" data-theme-set="${k}" class="${th === k ? 'on' : ''}" aria-pressed="${th === k}"
+      title="${lang}"${kurz ? ` aria-label="${lang}"` : ''}>${icon(THEME_ICON[k])}${kurz ? '' : l}</button>`).join('');
+  });
+}
+document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-theme-set]'); if (b) themeSet(b.dataset.themeSet); });
+
+/* ---------- Leiste oben ab Tablet (wie Hub 5.19): gebaut aus #nav, Gruppen als Aufklappmenüs ---------- */
+function renderTopnav() {
+  const bar = $('#topnav');
+  const top = [], groups = [];
+  let cur = null;
+  for (const el of $('#nav').children) {
+    if (el.classList.contains('nav-group')) { cur = { label: el.textContent.trim(), items: [] }; groups.push(cur); continue; }
+    if (el.matches('a[data-page]')) (cur ? cur.items : top).push(el);
+  }
+  const badge = a => a.querySelector('[data-mailbadge]') ? ' <span class="tn-count hidden" data-mailbadge></span>' : '';
+  const link = a => `<a href="${a.getAttribute('href')}" data-tp="${a.dataset.page}">${esc(a.firstChild.textContent.trim())}${badge(a)}</a>`;
+  const name = App.me.display_name || App.me.username || '?';
+  bar.innerHTML = `<a class="tn-brand" href="#/" aria-label="Start"><img src="/static/logo.png" alt="silasgrbwsk. Fotografie"></a>
+    <nav class="tn-pills">${top.map(link).join('')}${groups.filter(g => g.items.length).map(g => `<div class="tn-dd">
+      <button type="button" aria-haspopup="true" aria-expanded="false">${esc(g.label)}${g.items.some(a => a.querySelector('[data-mailbadge]')) ? ' <span class="tn-count hidden" data-mailbadge></span>' : ''}</button>
+      <div class="tn-menu"><div class="tn-box">${g.items.map(link).join('')}</div></div></div>`).join('')}</nav>
+    <div class="tn-tools"><div class="tn-theme" role="group" aria-label="Darstellung"></div>
+      <div class="tn-dd tn-me"><button type="button" aria-haspopup="true" aria-expanded="false" title="${esc(name)}"><span class="tn-av">${esc(name.trim().charAt(0).toUpperCase())}</span></button>
+        <div class="tn-menu"><div class="tn-box"><div class="tn-who"><b>${esc(name)}</b><span>${esc(App.me.username)}</span></div>
+          <a href="#/sicherheit" data-tp="sicherheit">Sicherheit</a><button type="button" id="tnLogout">Abmelden</button>
+          <span class="tn-ver">${esc(App.version ? 'Version ' + App.version : '')}</span></div></div></div></div>`;
+  $$('.tn-dd > button', bar).forEach(b => b.addEventListener('click', (e) => {   // Klick (auch Touch und Tastatur) öffnet, zweites Mal oder daneben schließt
+    e.stopPropagation();
+    const dd = b.parentElement, open = !dd.classList.contains('open');
+    closeTopnav();
+    dd.classList.toggle('open', open);
+    b.setAttribute('aria-expanded', String(open));
+  }));
+  $('#tnLogout').addEventListener('click', abmelden);
+  themeKnoepfe();
+}
+function closeTopnav() { $$('#topnav .tn-dd.open').forEach(x => { x.classList.remove('open'); x.firstElementChild.setAttribute('aria-expanded', 'false'); }); }
+document.addEventListener('click', (e) => { if (!e.target.closest('#topnav .tn-dd')) closeTopnav(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTopnav(); });
+function markTopnav(navPage) {
+  $$('#topnav [data-tp]').forEach(a => a.classList.toggle('on', a.dataset.tp === navPage));
+  $$('#topnav .tn-dd:not(.tn-me)').forEach(dd => dd.classList.toggle('on', !!dd.querySelector(`[data-tp="${navPage}"]`)));
+  closeTopnav();
+}
+async function abmelden() {
+  await fetch('/auth/logout', { method: 'POST', headers: { 'X-Studio': '1' } });
+  location.href = '/login';
 }
 
 async function router() {
@@ -75,6 +142,7 @@ async function router() {
   document.body.classList.remove('nav-open');
   $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.page === navPage));
   $$('#tabbar [data-tab]').forEach(a => a.classList.toggle('active', a.dataset.tab === navPage));
+  markTopnav(navPage);
   $('#topTitle').textContent = TITLES[page];
   document.title = TITLES[page] + ' · Studio-Tool';
   const view = $('#view');
@@ -210,12 +278,11 @@ async function boot() {
     App.me = info.user;
   } catch (e) { return; }
   $('#whoami').textContent = App.me.display_name || App.me.username;
-  $('#logoutBtn').addEventListener('click', async () => {
-    await fetch('/auth/logout', { method: 'POST', headers: { 'X-Studio': '1' } });
-    location.href = '/login';
-  });
+  App.version = info.version || '';
+  $('#logoutBtn').addEventListener('click', abmelden);
   $('#navShade').addEventListener('click', () => document.body.classList.remove('nav-open'));
   renderTabbar();
+  renderTopnav();
   window.addEventListener('hashchange', router);
   router();
 }
