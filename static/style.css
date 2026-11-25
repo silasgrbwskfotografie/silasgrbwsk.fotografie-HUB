@@ -472,3 +472,6 @@ body.kiosk #view{max-width:900px;margin:0 auto}
 .lbl{display:block;font-size:13px;font-weight:600;margin-bottom:5px;color:var(--ink-2)}
 .radio-row{display:flex;flex-wrap:wrap;gap:6px 16px}
 .radio-row input[type=radio]{width:18px;height:18px;flex:none;accent-color:var(--accent)}
+
+/* Vertrag drucken (Ansicht): nur das Dokument */
+@media print{.toolbar{display:none!important}#vDok.card{border:0;padding:0}.v-dok .v-leer{color:#000}}

@@ -97,5 +97,13 @@ class KundenPakete(unittest.TestCase):
         self.assertEqual(Client(self.port).req("GET", f"/api/vertragsdokumente/{d['id']}/auto")[0], 401)
 
 
+    def test_neue_fassung_uebernimmt_text_und_eingaben(self):
+        k = self.neu("kunden", name="Fassung e.V.", typ="Verein")
+        v = {x["art"]: x for x in self.c.req("GET", "/api/vertragsvorlagen")[1]}
+        d = self.neu("vertragsdokumente", vorlage_id=v["Eventshooting"]["id"], kunde_id=k["id"], titel="Event (neue Fassung)",
+                     text="# Angepasst\nHonorar: {{Honorar}} €\n{{Unterschrift: Auftraggeber}}", werte={"felder": {"Honorar": "250"}, "haken": {"1": True}})
+        self.assertEqual((d["text"].splitlines()[0], json.loads(d["werte"])["felder"]["Honorar"], d["status"]), ("# Angepasst", "250", "Entwurf"))
+
+
 if __name__ == "__main__":
     unittest.main()

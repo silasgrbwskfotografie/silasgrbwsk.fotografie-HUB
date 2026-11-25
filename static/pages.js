@@ -2086,10 +2086,12 @@ async function digitaleVertraege(grid, kunden) {
   const kname = id => byId(kunden, id)?.name || '';
   grid.insertAdjacentHTML('afterbegin', `<div class="card" id="digiKarte"><h2>Digitale Verträge</h2>
     <div class="btn-row"><button type="button" class="btn primary" id="digiNeu">Vertrag vorbereiten</button><a class="btn" href="#/vertragsvorlagen">Vorlagen bearbeiten</a></div>
-    ${doks.length ? `<table class="tbl karten"><tbody>${doks.map(d => `<tr><td class="k-titel"><a class="linkbtn" href="#/vertrag/${d.id}"><b>${esc(d.titel)}</b></a></td>
+    ${doks.length ? `<table class="tbl karten"><tbody>${doks.map(d => `<tr><td class="k-titel"><a class="linkbtn" href="#/vertrag/${d.id}/ansehen"><b>${esc(d.titel)}</b></a></td>
       <td class="k-kunde">${esc(kname(d.kunde_id))}</td>
       <td class="k-status">${d.status === 'Unterschrieben' ? `<span class="badge ok">unterschrieben ${datum(d.abgeschlossen_am)}</span>` : '<span class="badge warn">Entwurf</span>'}</td>
-      <td class="k-rest">${d.status === 'Entwurf' ? `<a class="btn sm primary" href="#/unterschreiben/${d.id}">Unterschreiben</a>` : `<a class="btn sm" href="/api/datei/vertraege/${d.vertrag_id}" target="_blank" rel="noopener">PDF</a>`}</td></tr>`).join('')}</tbody></table>`
+      <td class="k-rest"><span class="btn-row"><a class="btn sm" href="#/vertrag/${d.id}/ansehen">Ansehen</a>${d.status === 'Entwurf'
+        ? `<a class="btn sm" href="#/vertrag/${d.id}">Bearbeiten</a><a class="btn sm primary" href="#/unterschreiben/${d.id}">Unterschreiben</a>`
+        : `<a class="btn sm" href="/api/datei/vertraege/${d.vertrag_id}" target="_blank" rel="noopener">PDF</a>`}</span></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted small">Noch kein digitaler Vertrag. Wähle eine Vorlage und einen Kunden, dann unterschreibt der Kunde auf dem Tablet.</p>'}</div>`);
   $('#digiNeu').addEventListener('click', async () => {
     const [kontakte, auftraege] = await Promise.all([api('kontakte'), api('auftraege')]);
@@ -2104,7 +2106,7 @@ async function digitaleVertraege(grid, kunden) {
 }
 
 /* Editor: Felder ausfüllen, Kästchen setzen, Text bei Bedarf für diesen Vertrag anpassen */
-App.pages.vertrag = async (view, id) => {
+App.pages.vertrag = async (view, id, modus) => {
   const [d, kunden, vertraege] = await Promise.all([api('vertragsdokumente/' + Number(id)), api('kunden'), api('vertraege')]);
   const werte = JSON.parse(d.werte || '{}');
   werte.felder = werte.felder || {};
@@ -2115,6 +2117,7 @@ App.pages.vertrag = async (view, id) => {
   }
   const kunde = byId(kunden, d.kunde_id) || {};
   const fertig = d.status === 'Unterschrieben';
+  const lesen = fertig || modus === 'ansehen';   // Ansicht wie auf Papier, ohne Eingabefelder
   const sigs = JSON.parse(d.unterschriften || '[]');
   const sigHtml = (rolle, pflicht) => {
     if (fertig) { const x = sigs.find(s => s.rolle === rolle); return `<div class="v-sig"><b>Unterschrift ${esc(rolle)}</b>: ${x ? `${esc(x.name)}, ${esc(x.ort || '')} ${datum(x.zeit)} ${esc((x.zeit || '').slice(11, 16))} Uhr` : 'nicht geleistet (freiwillig)'}</div>`; }
@@ -2122,18 +2125,23 @@ App.pages.vertrag = async (view, id) => {
   };
   const zeichnen = () => {
     const dok = $('#vDok');
-    const cur = !fertig && $$('.v-feld, .v-box', dok).length ? vWerte(dok) : null;   // erst nach dem ersten Zeichnen gibt es Eingaben
+    const cur = !lesen && $$('.v-feld, .v-box', dok).length ? vWerte(dok) : null;   // erst nach dem ersten Zeichnen gibt es Eingaben
     const w = cur ? { felder: { ...werte.felder, ...cur.felder }, haken: { ...werte.haken, ...cur.haken } } : werte;
-    dok.innerHTML = vDokHtml(vParse(fertig ? d.text : $('#vText')?.value ?? d.text), w, fertig ? 'lesen' : 'bearbeiten', sigHtml);
+    dok.innerHTML = vDokHtml(vParse(fertig ? d.text : $('#vText')?.value ?? d.text), w, lesen ? 'lesen' : 'bearbeiten', sigHtml);
   };
   view.innerHTML = head(d.titel, `${kunde.name || ''} · ${fertig ? 'unterschrieben am ' + datum(d.abgeschlossen_am) : 'Entwurf'}`)
     + `<div class="toolbar"><a class="btn" href="#/vertraege">Zur Liste</a>
       ${fertig ? `<a class="btn primary" href="/api/datei/vertraege/${d.vertrag_id}" target="_blank" rel="noopener">PDF ansehen</a>
-        <button class="btn" id="vSenden">Per Mail senden</button><button class="btn" id="vPruefen">Prüfsumme prüfen</button>`
-      : `<button class="btn" id="vSpeichern">Speichern</button><button class="btn primary" id="vUnterschreiben">Zum Unterschreiben</button>
+        <button class="btn" id="vSenden">Per Mail senden</button><button class="btn" id="vPruefen">Prüfsumme prüfen</button>
+        <button class="btn" id="vFassung" title="Der unterschriebene Vertrag bleibt unverändert">Neue Fassung erstellen</button>`
+      : lesen ? `<a class="btn primary" href="#/vertrag/${d.id}">Bearbeiten</a><a class="btn" href="#/unterschreiben/${d.id}">Zum Unterschreiben</a>
+        <button class="btn" id="vDrucken">Drucken</button>`
+      : `<button class="btn" id="vSpeichern">Speichern</button><button class="btn" id="vAnsehen">Ansehen</button>
+        <button class="btn primary" id="vUnterschreiben">Zum Unterschreiben</button><button class="btn" id="vAngaben">Kunde und Auftrag</button>
         <button class="btn" id="vTextAn">Text anpassen</button><button class="btn danger" id="vLoeschen">Entwurf löschen</button>`}</div>
     ${fertig ? `<p class="muted small">Prüfsumme SHA-256: <code class="pruef">${esc(d.pruefsumme)}</code></p>` : ''}
-    <div class="card hidden" id="vTextKarte"><h2>Text dieses Vertrags</h2>
+    ${lesen && !fertig ? '<p class="muted small">Ansicht des Entwurfs. Leere Felder erscheinen als Linie, ändern über "Bearbeiten".</p>' : ''}
+    <div class="card hidden${lesen ? ' nicht-drucken' : ''}" id="vTextKarte"><h2>Text dieses Vertrags</h2>
       <p class="muted small">Gilt nur für diesen Vertrag, die Vorlage bleibt gleich. Schreibweise: "## Überschrift", "- Punkt", "[ ]" Kästchen, "{{Feld}}", "{{Unterschrift: Rolle}}", "{{Unterschrift?: Rolle}}" freiwillig.</p>
       <textarea class="input v-text" id="vText" rows="16">${esc(d.text)}</textarea></div>
     <div class="card v-dok" id="vDok"></div>`;
@@ -2144,6 +2152,20 @@ App.pages.vertrag = async (view, id) => {
       alert(r.ok ? 'Prüfsumme stimmt: Text, Eingaben und Unterschriften sind unverändert.' : 'ACHTUNG: Die Prüfsumme stimmt nicht mehr. Die gespeicherten Daten wurden verändert.');
     });
     $('#vSenden').addEventListener('click', () => vertragSenden(d, werte));
+    // Unterschriebene Verträge bleiben unverändert (Prüfsumme). Anpassen heißt: neuer Entwurf mit Text und Eingaben dieser Fassung
+    $('#vFassung').addEventListener('click', async () => {
+      if (!confirm('Neue Fassung als Entwurf anlegen? Text und Eingaben werden übernommen, der unterschriebene Vertrag bleibt unverändert. Der Kunde unterschreibt die neue Fassung neu.')) return;
+      try {
+        const n = await api('vertragsdokumente', 'POST', { vorlage_id: d.vorlage_id, kunde_id: d.kunde_id, kontakt_id: d.kontakt_id, auftrag_id: d.auftrag_id,
+          person_id: d.person_id, titel: d.titel.replace(/ \(neue Fassung\)$/, '') + ' (neue Fassung)', text: d.text, werte });
+        toast('Neue Fassung angelegt');
+        location.hash = '#/vertrag/' + n.id;
+      } catch (e) { toast(e.message); }
+    });
+    return;
+  }
+  if (lesen) {
+    $('#vDrucken').addEventListener('click', () => window.print());
     return;
   }
   vFelderKoppeln($('#vDok'));
@@ -2156,6 +2178,25 @@ App.pages.vertrag = async (view, id) => {
   $('#vTextAn').addEventListener('click', () => $('#vTextKarte').classList.toggle('hidden'));
   $('#vSpeichern').addEventListener('click', async () => { try { await speichern(); toast('Gespeichert'); } catch (e) { toast(e.message); } });
   $('#vUnterschreiben').addEventListener('click', async () => { try { await speichern(); location.hash = '#/unterschreiben/' + d.id; } catch (e) { toast(e.message); } });
+  $('#vAnsehen').addEventListener('click', async () => { try { await speichern(); location.hash = `#/vertrag/${d.id}/ansehen`; } catch (e) { toast(e.message); } });
+  // Titel, Kunde, Ansprechperson und Auftrag ändern; danach füllt der Editor leere Felder aus den neuen Daten
+  $('#vAngaben').addEventListener('click', async () => {
+    try { await speichern(); } catch (e) { return toast(e.message); }
+    const [kontakte, auftraege] = await Promise.all([api('kontakte'), api('auftraege')]);
+    const kname = kid => byId(kunden, kid)?.name || '';
+    const felder = [
+      { key: 'titel', label: 'Titel', required: true, full: true },
+      { key: 'kunde_id', label: 'Kunde', type: 'select', required: true, options: kunden.filter(k => !k.archiviert || k.id === d.kunde_id).map(k => [k.id, k.name]) },
+      { key: 'kontakt_id', label: 'Ansprechperson', type: 'select', options: [['', 'erste des Kunden']].concat(kontakte.map(c => [c.id, `${c.name} (${kname(c.kunde_id)})`])) },
+      { key: 'auftrag_id', label: 'Auftrag', type: 'select', options: [['', 'ohne']].concat(auftraege.filter(a => !a.archiviert || a.id === d.auftrag_id).slice(-200)
+        .map(a => [a.id, `${datum(a.datum)} ${a.begegnung || ''} (${kname(a.kunde_id)})`])) },
+    ];
+    editRecord('vertragsdokumente', 'Kunde und Auftrag', felder, d, {
+      ohneLoeschen: true,
+      extra: '<p class="muted small">Bereits ausgefüllte Felder bleiben. Sollen Angaben des neuen Kunden übernommen werden, die Felder vorher leeren.</p>',
+      danach: () => router(),
+    });
+  });
   $('#vLoeschen').addEventListener('click', async () => {
     if (!confirm('Diesen Entwurf löschen?')) return;
     try { await api('vertragsdokumente/' + d.id, 'DELETE'); toast('Gelöscht'); location.hash = '#/vertraege'; } catch (e) { toast(e.message); }
