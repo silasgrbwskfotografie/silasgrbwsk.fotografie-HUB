@@ -1,0 +1,37 @@
+Art: Einwilligung Mitarbeitende
+
+# EINWILLIGUNG MITARBEITERFOTOS
+Einwilligung in die Anfertigung und Veröffentlichung von Fotos (Art. 6 Abs. 1 lit. a, Art. 7 DSGVO, § 22 KUG)
+
+Name, Vorname: {{Name, Vorname}}
+Abteilung / Funktion: {{Abteilung / Funktion}}
+Volljährig (ab 18 Jahre): [ ] JA [ ] NEIN (dann bitte Abschnitt unten ausfüllen)
+
+Ich bin damit einverstanden, dass am {{Datum}} im Rahmen des Firmenshootings der {{Kunde}} durch den Fotografen Silas Grabowski (silasgrbwsk.fotografie) ein Einzelportrait und ein Gruppenfoto von mir angefertigt werden.
+
+## Nutzung durch {{Kunde}}
+Die Fotos dürfen von {{Kunde}} für folgende Zwecke genutzt werden (bitte ankreuzen):
+[ ] Website des Unternehmens
+[ ] Social Media (z. B. LinkedIn, Instagram, Facebook)
+[ ] Printmedien (z. B. Flyer, Broschüren, Anzeigen)
+[ ] Stellenanzeigen und Recruiting
+[ ] Interne Kommunikation (z. B. Intranet, Organigramm)
+Mein Name und meine Funktion dürfen zusammen mit dem Foto genannt werden: [ ] JA [ ] NEIN
+Der Fotograf nutzt die Fotos nicht für eigene Zwecke (z. B. Portfolio oder Werbung).
+
+## Wichtige Hinweise
+- Die Einwilligung ist freiwillig. Wenn ich nicht einwillige oder später widerrufe, entstehen mir keine Nachteile im Arbeitsverhältnis.
+- Ich kann meine Einwilligung jederzeit mit Wirkung für die Zukunft gegenüber {{Kunde}} widerrufen. Ein formloser Hinweis per E-Mail genügt.
+- Nach einem Widerruf werden die Fotos nicht mehr neu veröffentlicht und, soweit möglich, aus Online-Medien entfernt. Bereits gedruckte Materialien müssen nicht zurückgerufen werden. Bei Gruppenfotos wird im Einzelfall eine zumutbare Lösung gefunden (z. B. Austausch des Bildes bei der nächsten Aktualisierung).
+- Scheide ich aus dem Unternehmen aus, werden meine Einzelfotos innerhalb von 3 Monaten aus Website und Social Media entfernt, sofern nichts anderes vereinbart wird.
+- Fotos im Internet können weltweit abgerufen, kopiert und von Suchmaschinen erfasst werden. Eine vollständige Löschung aus dem Internet kann daher nicht garantiert werden.
+- Verantwortlich für die Nutzung der Fotos ist {{Kunde}}. Der Fotograf fertigt und bearbeitet die Fotos im Auftrag und gibt sie nur an {{Kunde}} weiter. Seine Datenschutzinformation wird auf Wunsch ausgehändigt.
+
+{{Unterschrift: Mitarbeiter/in}}
+
+## NUR BEI MINDERJÄHRIGEN (unter 18 Jahren)
+Wir sind als Erziehungsberechtigte mit der Anfertigung der Fotos und der oben angekreuzten Nutzung einverstanden. Die Hinweise haben wir gelesen. Unterschreibt nur ein Elternteil, versichert dieser, das alleinige Sorgerecht zu haben oder berechtigt zu sein, die Erklärung auch für den anderen Sorgeberechtigten abzugeben. Die minderjährige Person unterschreibt oben zusätzlich selbst.
+
+{{Unterschrift?: Erziehungsberechtigte/r 1}}
+
+{{Unterschrift?: Erziehungsberechtigte/r 2}}

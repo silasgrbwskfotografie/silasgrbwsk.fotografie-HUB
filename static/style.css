@@ -290,3 +290,31 @@ h2.zwischen{margin-top:16px}
   .tbl.karten tr{display:table-row}
   .tbl{font-size:11px}
 }
+
+/* Digitale Verträge */
+.v-dok{font-size:15px;line-height:1.55}
+.v-dok.gross{font-size:17px}
+.v-titel{font-size:21px;margin:0 0 10px}
+.v-h{font-size:15px;margin:14px 0 4px}
+.v-abstand{height:8px}
+.v-li{padding-left:18px;position:relative}
+.v-li::before{content:"\2022";position:absolute;left:4px}
+.v-feld{font:inherit;border:0;border-bottom:1.5px solid var(--accent);background:var(--accent-soft);padding:1px 4px;border-radius:3px;max-width:100%}
+.v-feld:focus{outline:2px solid var(--accent)}
+.v-box{width:20px;height:20px;vertical-align:middle;margin:0 4px}
+.v-kasten{display:inline-block;width:13px;height:13px;border:1px solid var(--ink);text-align:center;line-height:12px;font-size:11px;margin:0 3px;vertical-align:middle}
+.v-leer{color:var(--ink-3)}
+.v-sig{margin:12px 0;padding:10px;border:1px dashed var(--line);border-radius:9px}
+.v-sig.fertig{border-style:solid}
+.v-pad{display:block;width:100%;max-width:560px;height:170px;border:1px solid var(--ink-3);border-radius:8px;background:#fff;touch-action:none;margin:6px 0}
+.v-sigbild{display:block;max-width:260px;max-height:90px;background:#fff;border-bottom:1px solid var(--ink)}
+.v-text{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.pruef{word-break:break-all;font-size:12px}
+body.kiosk #sidebar,body.kiosk #topbar,body.kiosk #tabbar,body.kiosk #navShade,body.kiosk .install-hint{display:none!important}
+body.kiosk #main{padding-bottom:0}
+body.kiosk #view{max-width:900px;margin:0 auto}
+.kiosk-kopf{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.kiosk-logo{height:38px}
+.kiosk-ende{margin-top:14px}
+.btn.gross{font-size:17px;padding:14px 22px}
+.kiosk-danke{text-align:center;padding:40px 16px}

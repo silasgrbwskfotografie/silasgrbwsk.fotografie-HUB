@@ -51,11 +51,12 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from zoneinfo import ZoneInfo
 
 import postfach as pfm
+import vertragsdoc as vd
 import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.12"
+VERSION = "0.13"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -72,6 +73,7 @@ CSRF_HEADER = "X-Studio"          # jede schreibende Anfrage braucht "X-Studio: 
 
 BASE = Path(__file__).resolve().parent
 STATIC = BASE / "static"
+VORLAGEN_DIR = BASE / "vorlagen"
 DATA = Path(ENV("STUDIO_DATA") or (BASE / "data")).resolve()
 UPLOADS = DATA / "uploads"
 BACKUPS = DATA / "backups"
@@ -88,7 +90,8 @@ STATUS_ZAHLUNG = ("Offen", "Bezahlt", "Erlassen")
 ZAHLARTEN = ("Bar", "Überweisung", "PayPal")
 KUNDEN_TYPEN = ("Verein", "Sparte", "Einzelperson")
 LINK_TYPEN = ("Picdrop", "pCloud", "Sonstiges")
-VERTRAG_ARTEN = ("Saisonvertrag", "Einwilligungs- und Nutzungsvereinbarung", "Sponsoring")
+VERTRAG_ARTEN = ("Saisonvertrag", "Einwilligungs- und Nutzungsvereinbarung", "Sponsoring", "Model-Release", "TFP-Vertrag",
+                 "Property-Release", "Datenschutzinformation", "Shootingvertrag", "Firmenshooting", "Einwilligung Mitarbeitende")
 
 TABLES = {
     # ---- Kern: der Auftrag ist der Mittelpunkt ----
@@ -217,6 +220,36 @@ TABLES = {
         "signatur": "TEXT",
         "aktiv": "INTEGER DEFAULT 1",
         "sort": "INTEGER DEFAULT 0",
+    },
+    # ---- Digitale Verträge: Vorlagen und je Kunde vorbereitete, auf dem Tablet unterschriebene Verträge ----
+    "vertragsvorlagen": {
+        "name": "TEXT NOT NULL",
+        "art": "TEXT",                                   # VERTRAG_ARTEN
+        "text": "TEXT",                                  # Schreibweise siehe vorlagen/LIESMICH.md
+        "version": "INTEGER DEFAULT 1",
+        "aktiv": "INTEGER DEFAULT 1",
+        "sort": "INTEGER DEFAULT 0",
+        "erstellt_am": "TEXT",
+        "geaendert_am": "TEXT",
+    },
+    "vertragsdokumente": {
+        "vorlage_id": "INTEGER REFERENCES vertragsvorlagen(id)",
+        "vorlage_version": "INTEGER",
+        "titel": "TEXT",
+        "kunde_id": "INTEGER REFERENCES kunden(id)",
+        "kontakt_id": "INTEGER REFERENCES kontakte(id)",
+        "auftrag_id": "INTEGER REFERENCES auftraege(id)",
+        "text": "TEXT",                                  # Kopie der Vorlage, je Vertrag anpassbar, bis er unterschrieben ist
+        "werte": "TEXT",                                 # JSON {"felder": {...}, "haken": {...}}
+        "status": "TEXT DEFAULT 'Entwurf'",              # Entwurf, Unterschrieben
+        "unterschriften": "TEXT",                        # JSON [{rolle, name, ort, zeit, datei, sha256}]
+        "pruefsumme": "TEXT",                            # SHA-256 über Text, Eingaben und Unterschriftsbilder
+        "abgeschlossen_am": "TEXT",
+        "abschluss_ip": "TEXT",
+        "abschluss_geraet": "TEXT",
+        "vertrag_id": "INTEGER REFERENCES vertraege(id)",   # der Eintrag unter Verträge mit dem PDF
+        "erstellt_am": "TEXT",
+        "geaendert_am": "TEXT",
     },
     "mail_eingang": {                                    # Stand des Hintergrund-Abrufs, wie pf_inbox im Hub
         "konto_id": "INTEGER REFERENCES mailkonten(id)",
@@ -365,7 +398,11 @@ DEFAULT_SETTINGS = {
     "picdrop_tage": "30",             # Picdrop-Link läuft nach 30 Tagen ab
     "umsatzgrenze_cent": "",          # OFFEN: Kleinunternehmergrenze, Wert von Silas (mit Steuerberatung abgleichen)
     "twofa_pflicht": "1",             # Zwei-Faktor-Anmeldung ist Pflicht (Entscheidung von Silas)
+    # Angaben des Fotografen für die digitalen Verträge (Silas trägt sie in den Einstellungen ein)
+    "fotograf_name": "", "fotograf_firma": "", "fotograf_strasse": "", "fotograf_plz_ort": "",
+    "fotograf_email": "", "fotograf_telefon": "", "fotograf_weblink": "",
 }
+TEXT_SETTINGS = ("fotograf_name", "fotograf_firma", "fotograf_strasse", "fotograf_plz_ort", "fotograf_email", "fotograf_telefon", "fotograf_weblink")
 
 # Startpakete (Seed), Preise in Cent. Finom-Leistungstext bleibt leer, bis Silas ihn einträgt.
 SEED_PAKETE = (
@@ -462,6 +499,15 @@ def seed(conn):
                              "VALUES (?, ?, ?, ?, '', 1, ?)",
                              (p["name"], p["grundpreis_cent"], p["inkl_spieler"], p["zusatzspieler_cent"], p["sort"]))
         conn.execute("INSERT INTO settings (key, value) VALUES ('seed_pakete', ?)", (now_iso(),))
+    if not conn.execute("SELECT 1 FROM settings WHERE key='seed_vertragsvorlagen'").fetchone():
+        if not conn.execute("SELECT COUNT(*) FROM vertragsvorlagen").fetchone()[0]:
+            for i, f in enumerate(sorted(VORLAGEN_DIR.glob("*.txt")), 1):
+                kopf, _, text = f.read_text(encoding="utf-8").partition("\n\n")
+                art = kopf.split(":", 1)[1].strip() if kopf.startswith("Art:") else ""
+                name = vd.titel(vd.parse(text), f.stem)
+                conn.execute("INSERT INTO vertragsvorlagen (name, art, text, version, aktiv, sort, erstellt_am, geaendert_am) VALUES (?, ?, ?, 1, 1, ?, ?, ?)",
+                             (name, art if art in VERTRAG_ARTEN else "", text.strip() + "\n", i, now_iso(), now_iso()))
+        conn.execute("INSERT INTO settings (key, value) VALUES ('seed_vertragsvorlagen', ?)", (now_iso(),))
     if not conn.execute("SELECT 1 FROM settings WHERE key='seed_kategorien'").fetchone():
         if not conn.execute("SELECT COUNT(*) FROM ausgaben_kategorien").fetchone()[0]:
             for i, name in enumerate(SEED_KATEGORIEN, 1):
@@ -804,7 +850,8 @@ def twofa_reset(username):
 # Phase 2: Kunden, Kontakte, Pakete, Aufträge (allgemeine Tabellen-Schnittstelle wie api_table im Hub)
 # ---------------------------------------------------------------------------
 API_TABLES = ("kunden", "kontakte", "pakete", "auftraege", "zahlungen", "lieferlinks", "vorlagen", "vertraege", "dokumente",
-              "termine", "aufgaben", "aufgaben_vorlagen", "mailkonten", "mail_verweise", "ausgaben", "ausgaben_kategorien", "fahrzeuge", "fahrten")
+              "termine", "aufgaben", "aufgaben_vorlagen", "mailkonten", "mail_verweise", "ausgaben", "ausgaben_kategorien", "fahrzeuge", "fahrten",
+              "vertragsvorlagen", "vertragsdokumente")
 ORDER = {"kunden": "name COLLATE NOCASE, id", "kontakte": "name COLLATE NOCASE, id", "pakete": "sort, id",
          "auftraege": "datum, uhrzeit, id", "zahlungen": "auftrag_id, art = 'Zahlung', id",
          "lieferlinks": "auftrag_id, erstellt_am, id", "vorlagen": "sort, id", "vertraege": "beginn, id",
@@ -812,7 +859,8 @@ ORDER = {"kunden": "name COLLATE NOCASE, id", "kontakte": "name COLLATE NOCASE, 
          "aufgaben": "status = 'Erledigt', faellig = '', faellig IS NULL, faellig, prioritaet = 'Niedrig', prioritaet = 'Mittel', sort, id",
          "aufgaben_vorlagen": "paket_id, sort, id", "mailkonten": "sort, id", "mail_verweise": "erstellt_am DESC, id",
          "ausgaben": "datum IS NULL DESC, datum DESC, id DESC", "ausgaben_kategorien": "sort, id",
-         "fahrzeuge": "aktiv DESC, name, id", "fahrten": "datum DESC, beginn DESC, id DESC"}
+         "fahrzeuge": "aktiv DESC, name, id", "fahrten": "datum DESC, beginn DESC, id DESC",
+         "vertragsvorlagen": "aktiv DESC, sort, name, id", "vertragsdokumente": "status = 'Unterschrieben', geaendert_am DESC, id DESC"}
 # Diese Felder setzt nur der Server (Preise, Fristen, Zeitstempel)
 SERVER_FIELDS = {
     "kunden": ("erstellt_am", "geaendert_am"),
@@ -826,11 +874,14 @@ SERVER_FIELDS = {
     "mail_verweise": ("erstellt_am",),
     "ausgaben": ("erstellt_am", "geaendert_am", "datei", "datei_name"),
     "fahrten": ("erfasst_am", "geaendert_am", "strecke_m", "luecken", "import_datei"),
+    "vertragsvorlagen": ("erstellt_am", "geaendert_am", "version"),
+    "vertragsdokumente": ("erstellt_am", "geaendert_am", "status", "unterschriften", "pruefsumme", "abgeschlossen_am", "abschluss_ip",
+                          "abschluss_geraet", "vertrag_id", "vorlage_version"),
     "auftraege": ("erstellt_am", "geaendert_am", "serie", "grundpreis_cent", "inkl_spieler", "zusatz_je_spieler_cent",
                   "anfahrt_frei_km", "anfahrt_cent_je_km", "zusatzspieler_cent", "anfahrt_cent", "lieferfrist"),
 }
 AUDIT_SKIP = ("erstellt_am", "geaendert_am")
-EDITABLE_SETTINGS = ("anfahrt_frei_km", "anfahrt_cent_je_km", "lieferfrist_tage", "picdrop_tage", "umsatzgrenze_cent")
+EDITABLE_SETTINGS = ("anfahrt_frei_km", "anfahrt_cent_je_km", "lieferfrist_tage", "picdrop_tage", "umsatzgrenze_cent") + TEXT_SETTINGS
 
 
 class BadRequest(Exception):
@@ -846,6 +897,7 @@ def preis(grund, inkl, je_spieler, spieler, km, frei_km, cent_je_km):
 
 
 NEGATIV_OK = {"tage_offset"}
+LANGE_TEXTE = {"notizen": 10000, "text": 200000, "werte": 200000}   # Vertragstexte und ihre Eingaben dürfen lang sein
 
 
 def clean_values(table, data):
@@ -866,7 +918,9 @@ def clean_values(table, data):
                 if v is None or not (-3650 if k in NEGATIV_OK else 0) <= v < 10 ** 9:
                     raise BadRequest(f"{k}: bitte eine ganze Zahl ab 0 eingeben.")
         else:
-            v = None if v is None else str(v).strip()[:10000 if k == "notizen" else 500]
+            if isinstance(v, (dict, list)):   # zum Beispiel die Eingaben eines Vertrags
+                v = json.dumps(v, ensure_ascii=False)
+            v = None if v is None else str(v).strip()[:LANGE_TEXTE.get(k, 500)]
         out[k] = v
     return out
 
@@ -968,6 +1022,16 @@ def check_row(conn, table, row):
             raise BadRequest("Steuersatz bitte in Prozent (0 bis 100).")
         if row.get("zahlart") and row["zahlart"] not in ZAHLARTEN + ("Karte", "Lastschrift"):
             raise BadRequest("Unbekannte Zahlart.")
+    if table == "vertragsvorlagen":
+        if not row.get("name") or not (row.get("text") or "").strip():
+            raise BadRequest("Bitte Name und Text der Vorlage eingeben.")
+        if row.get("art") and row["art"] not in VERTRAG_ARTEN:
+            raise BadRequest("Unbekannte Art des Vertrags.")
+    if table == "vertragsdokumente":
+        if not row.get("kunde_id"):
+            raise BadRequest("Bitte einen Kunden wählen.")
+        if not (row.get("text") or "").strip():
+            raise BadRequest("Der Vertrag hat keinen Text.")
     if table == "fahrzeuge" and not row.get("name"):
         raise BadRequest("Bitte einen Namen für das Fahrzeug eingeben.")
     if table == "fahrten":
@@ -1882,6 +1946,176 @@ def import_fahrten(conn, fahrzeug_id, raw, name, zuordnung, fmt, user):
     return {"angelegt": angelegt, "dubletten": dubletten, "fehler": fehler[:50], "spalten": kopf}
 
 
+# ---------------------------------------------------------------------------
+# Digitale Verträge: aus einer Vorlage je Kunde vorbereiten, auf dem Tablet unterschreiben, als PDF unter Verträge ablegen.
+# Unterschrieben wird mit Stift auf dem Tablet (einfache elektronische Signatur). Danach ist nichts mehr änderbar;
+# die Prüfsumme (SHA-256) über Text, Eingaben und Unterschriftsbilder steht im PDF und lässt sich jederzeit nachrechnen.
+# ---------------------------------------------------------------------------
+UNTERSCHRIFT_MAX = 1536 * 1024
+
+
+def werte_normal(roh):
+    """Eingaben eines Vertrags: {"felder": {Name: Text}, "haken": {Nr: bool}}, alles andere fliegt raus."""
+    if isinstance(roh, str):
+        try:
+            roh = json.loads(roh or "{}")
+        except ValueError:
+            roh = {}
+    roh = roh if isinstance(roh, dict) else {}
+    f = roh.get("felder") if isinstance(roh.get("felder"), dict) else {}
+    h = roh.get("haken") if isinstance(roh.get("haken"), dict) else {}
+    return {"felder": {str(k)[:80]: str(v)[:2000] for k, v in f.items() if v is not None and str(v).strip() != ""},
+            "haken": {str(k)[:6]: bool(v) for k, v in h.items() if str(k).isdigit()}}
+
+
+def auto_werte(conn, kunde_id, kontakt_id, auftrag_id):
+    """Was das Tool selbst ausfüllen kann: Fotograf (Einstellungen), Kunde, Kontakt, Auftrag, heutiges Datum."""
+    g = lambda k: get_setting(conn, k)  # noqa: E731
+    out = {"Fotograf Name": g("fotograf_name"), "Fotograf Firma": g("fotograf_firma"), "Fotograf Straße": g("fotograf_strasse"),
+           "Fotograf PLZ Ort": g("fotograf_plz_ort"), "Fotograf E-Mail": g("fotograf_email"), "Fotograf Telefon": g("fotograf_telefon"),
+           "Fotograf Weblink": g("fotograf_weblink"), "Heute": datum_text(heute())}
+    k = conn.execute("SELECT name FROM kunden WHERE id=?", (kunde_id,)).fetchone()
+    if k:
+        out["Kunde"] = k["name"]
+    c = conn.execute("SELECT * FROM kontakte WHERE id=?", (kontakt_id,)).fetchone() if kontakt_id else \
+        conn.execute("SELECT * FROM kontakte WHERE kunde_id=? AND IFNULL(anonymisiert, 0)=0 ORDER BY id LIMIT 1", (kunde_id,)).fetchone()
+    if c:
+        out.update({"Ansprechpartner": c["name"] or "", "Kunde E-Mail": c["email"] or "", "Kunde Telefon": c["telefon"] or ""})
+    a = conn.execute("SELECT * FROM auftraege WHERE id=?", (auftrag_id,)).fetchone() if auftrag_id else None
+    if a:
+        out.update({"Datum": datum_text(a["datum"]), "Ort": a["ort"] or "", "Uhrzeit": a["uhrzeit"] or "",
+                    "Betrag": eur_text(a["betrag_cent"]).replace(" €", "")})
+    return {k: v for k, v in out.items() if v}
+
+
+def vertrag_vorbereiten(conn, table, vals, old):
+    if table == "vertragsvorlagen":
+        if old and "text" in vals and (vals["text"] or "") != (old["text"] or ""):
+            vals["version"] = (old["version"] or 1) + 1
+        return
+    if old and old["status"] != "Entwurf":
+        raise BadRequest("Dieser Vertrag ist unterschrieben und lässt sich nicht mehr ändern.")
+    if "werte" in vals:
+        vals["werte"] = json.dumps(werte_normal(vals["werte"]), ensure_ascii=False)
+    if old:
+        for k in ("vorlage_id",):
+            vals.pop(k, None)
+        return
+    v = conn.execute("SELECT * FROM vertragsvorlagen WHERE id=?", (vals.get("vorlage_id"),)).fetchone()
+    if not v:
+        raise BadRequest("Bitte eine Vorlage wählen.")
+    vals["text"] = vals.get("text") or v["text"]
+    vals["vorlage_version"] = v["version"]
+    vals["titel"] = vals.get("titel") or v["name"]
+    vals["status"] = "Entwurf"
+    w = werte_normal(vals.get("werte"))
+    namen = vd.felder(vd.parse(vals["text"]))
+    w["felder"] = {**{k: x for k, x in auto_werte(conn, vals.get("kunde_id"), vals.get("kontakt_id"), vals.get("auftrag_id")).items() if k in namen},
+                   **w["felder"]}
+    vals["werte"] = json.dumps(w, ensure_ascii=False)
+
+
+def fotograf_unterschrift(conn):
+    """Hinterlegte Unterschrift von Silas als JPEG-Bytes oder None."""
+    f = get_setting(conn, "fotograf_unterschrift")
+    return (UPLOADS / f).read_bytes() if f and re.fullmatch(r"[0-9a-f]{32}\.jpg", f) and (UPLOADS / f).is_file() else None
+
+
+def jpeg_aus_dataurl(roh):
+    m = re.match(r"^data:image/jpeg;base64,(.+)$", str(roh or ""), re.S)
+    if not m:
+        raise BadRequest("Unterschrift fehlt oder ist kein Bild.")
+    try:
+        b = base64.b64decode(m.group(1), validate=True)
+        vd.jpeg_info(b)
+    except ValueError:
+        raise BadRequest("Unterschrift ist kein gültiges Bild.")
+    if len(b) > UNTERSCHRIFT_MAX:
+        raise BadRequest("Das Bild der Unterschrift ist zu groß.")
+    return b
+
+
+def vertrag_pruefsumme(text, werte, sigs, abgeschlossen_am):
+    daten = {"text": text, "werte": werte, "abgeschlossen_am": abgeschlossen_am,
+             "unterschriften": [{k: x[k] for k in ("rolle", "name", "ort", "zeit", "sha256")} for x in sigs]}
+    return hashlib.sha256(json.dumps(daten, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def vertrag_abschliessen(conn, d, data, user, ip, geraet):
+    """Unterschriften prüfen und speichern, PDF erzeugen, unter Verträge ablegen. Alles oder nichts (eine Transaktion)."""
+    if d["status"] != "Entwurf":
+        raise BadRequest("Dieser Vertrag ist schon unterschrieben.")
+    werte = werte_normal(data.get("werte") if data.get("werte") is not None else d["werte"])
+    bloecke = vd.parse(d["text"])
+    eingang = data.get("unterschriften") if isinstance(data.get("unterschriften"), dict) else {}
+    ort = str(data.get("ort") or "").strip()[:100]
+    jetzt = datetime.now(TZ)
+    zeit, zeit_text = jetzt.isoformat(timespec="seconds"), jetzt.strftime("%d.%m.%Y, %H:%M Uhr")
+    sigs, pdf_sigs, neue_dateien = [], {}, []
+    try:
+        for u in vd.unterschriften(bloecke):
+            rolle = u["rolle"]
+            if vd.ist_fotograf(rolle):
+                bild = fotograf_unterschrift(conn)
+                if not bild:
+                    raise BadRequest("Bitte zuerst deine eigene Unterschrift in den Einstellungen hinterlegen.")
+                name = get_setting(conn, "fotograf_name") or "Fotograf"
+            else:
+                e = eingang.get(rolle) if isinstance(eingang.get(rolle), dict) else {}
+                if not e.get("bild"):
+                    if u["pflicht"]:
+                        raise BadRequest(f"Es fehlt die Unterschrift: {rolle}.")
+                    continue
+                bild, name = jpeg_aus_dataurl(e["bild"]), str(e.get("name") or "").strip()[:120]
+                if not name:
+                    raise BadRequest(f"Bitte den Namen zur Unterschrift eingeben: {rolle}.")
+            fname = secrets.token_hex(16) + ".jpg"
+            (UPLOADS / fname).write_bytes(bild)
+            neue_dateien.append(fname)
+            sigs.append({"rolle": rolle, "name": name, "ort": ort, "zeit": zeit, "datei": fname, "sha256": hashlib.sha256(bild).hexdigest()})
+            pdf_sigs[rolle] = {"name": name, "ort": ort, "zeit_text": zeit_text, "bild": bild}
+        pruef = vertrag_pruefsumme(d["text"], werte, sigs, zeit)
+        kunde = conn.execute("SELECT name FROM kunden WHERE id=?", (d["kunde_id"],)).fetchone()
+        v = conn.execute("SELECT name, art FROM vertragsvorlagen WHERE id=?", (d["vorlage_id"],)).fetchone()
+        protokoll = [("Vertrag Nr.", d["id"]), ("Vorlage", f"{v['name'] if v else d['titel']}, Version {d['vorlage_version'] or 1}"),
+                     ("Kunde", kunde["name"] if kunde else ""), ("Abgeschlossen am", zeit_text), ("Ort", ort or "nicht angegeben"),
+                     ("Unterschriften", ", ".join(f"{x['rolle']}: {x['name']}" for x in sigs) or "keine"),
+                     ("Gerät", geraet[:160]), ("IP-Adresse", ip),
+                     ("Verfahren", "Unterschrift mit Stift auf dem Tablet im Studio-Tool (einfache elektronische Signatur)"),
+                     ("Prüfsumme SHA-256", pruef)]
+        logo = (VORLAGEN_DIR / "logo.jpg").read_bytes() if (VORLAGEN_DIR / "logo.jpg").is_file() else None
+        pdf = vd.vertrag_pdf(d["text"], werte["felder"], werte["haken"], pdf_sigs,
+                             f"{d['titel']} · Vertrag Nr. {d['id']} · Prüfsumme {pruef[:16]}", protokoll, logo)
+        pdf_name = secrets.token_hex(16) + ".pdf"
+        (UPLOADS / pdf_name).write_bytes(pdf)
+        neue_dateien.append(pdf_name)
+        anzeige = re.sub(r"[^\w .,-]+", "-", f"{d['titel']} {kunde['name'] if kunde else ''} {jetzt:%Y-%m-%d}", flags=re.U).strip()[:110] + ".pdf"
+        vid = conn.execute("INSERT INTO vertraege (kunde_id, art, beginn, datei, datei_name, notizen, archiviert, erstellt_am, geaendert_am) "
+                           "VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)",
+                           (d["kunde_id"], (v["art"] if v and v["art"] in VERTRAG_ARTEN else "Shootingvertrag"), jetzt.date().isoformat(),
+                            pdf_name, anzeige, f"Digital unterschrieben (Vertrag Nr. {d['id']}), Prüfsumme {pruef}", now_iso(), now_iso())).lastrowid
+        conn.execute("UPDATE vertragsdokumente SET werte=?, status='Unterschrieben', unterschriften=?, pruefsumme=?, abgeschlossen_am=?, "
+                     "abschluss_ip=?, abschluss_geraet=?, vertrag_id=?, geaendert_am=? WHERE id=?",
+                     (json.dumps(werte, ensure_ascii=False), json.dumps(sigs, ensure_ascii=False), pruef, zeit, ip, geraet[:300], vid, now_iso(), d["id"]))
+        audit(conn, user, "Vertrag unterschrieben", "vertragsdokumente", d["id"], d["titel"],
+              {"Unterschriften": [f"{x['rolle']}: {x['name']}" for x in sigs], "Prüfsumme": pruef, "Gerät": geraet[:160]})
+    except Exception:
+        for f in neue_dateien:   # die Transaktion wird zurückgerollt, die Dateien gehen mit
+            datei_loeschen(f)
+        raise
+    return vid
+
+
+def vertrag_nachpruefen(conn, d):
+    """Prüfsumme aus den gespeicherten Daten und Unterschriftsbildern neu rechnen."""
+    sigs = json.loads(d["unterschriften"] or "[]")
+    for x in sigs:
+        p_ = UPLOADS / x["datei"]
+        if not p_.is_file() or hashlib.sha256(p_.read_bytes()).hexdigest() != x["sha256"]:
+            return False
+    return vertrag_pruefsumme(d["text"], werte_normal(d["werte"]), sigs, d["abgeschlossen_am"]) == d["pruefsumme"]
+
+
 def audit_label(table, r):
     if table == "auftraege":
         return f"{datum_text(r['datum'])} {r['begegnung'] or ''}".strip()
@@ -1895,6 +2129,8 @@ def audit_label(table, r):
         return r["betreff"] or r["message_id"] or ""
     if table == "fahrten":
         return f"Fahrt {datum_text(r['datum'])} {r['ziel_ort'] or ''}".strip()
+    if table == "vertragsdokumente":
+        return r["titel"] or "Vertrag"
     if table == "ausgaben":
         return f"{datum_text(r['datum'])} {r['lieferant'] or ''} {eur_text(r['betrag_cent']) if r['betrag_cent'] is not None else ''}".strip()
     if table == "vertraege":
@@ -1915,6 +2151,8 @@ def speichern(conn, table, data, old, user, fest=None):
     vals.update(fest or {})
     if table == "zahlungen":
         zahlung_vorbereiten(conn, vals, old)
+    if table in ("vertragsvorlagen", "vertragsdokumente"):
+        vertrag_vorbereiten(conn, table, vals, old)
     if table == "lieferlinks":
         lieferlink_vorbereiten(conn, vals, old)
     if not old:   # Vorgaben, damit die Prüfung auch beim Anlegen greift
@@ -2787,6 +3025,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(euer(conn, int(jahr) if re.fullmatch(r"20[0-9]{2}", jahr) else int(heute()[:4])))
         if head == "sperren":
             return self.api_sperren(method, p[1:], user)
+        if head == "vertragsdokumente" and len(p) == 3 and re.fullmatch(r"[0-9]{1,9}", p[1]) and p[2] in ("abschluss", "senden", "pruefen"):
+            return self.api_vertrag(method, int(p[1]), p[2], user)
+        if p == ["unterschrift"]:
+            return self.api_unterschrift(method, user)
         if head == "fahrtenbuch":
             return self.api_fahrtenbuch(method, p[1:], user)
         if method == "GET" and head == "export" and len(p) == 2 and p[1] in ("einnahmen.csv", "ausgaben.csv", "belege.zip", "fahrten.csv"):
@@ -2848,7 +3090,10 @@ class Handler(BaseHTTPRequestHandler):
                         if k not in data:
                             continue
                         v = str(data[k]).strip()
-                        if not (re.fullmatch(r"[0-9]{1,9}", v) or (v == "" and k == "umsatzgrenze_cent")):
+                        if k in TEXT_SETTINGS:
+                            if len(v) > 200 or re.search(r"[\x00-\x1f]", v):
+                                raise BadRequest("Angabe zu lang oder mit Steuerzeichen.")
+                        elif not (re.fullmatch(r"[0-9]{1,9}", v) or (v == "" and k == "umsatzgrenze_cent")):
                             raise BadRequest(f"{k}: bitte eine ganze Zahl ab 0 eingeben.")
                         alt = get_setting(conn, k)
                         if alt != v:
@@ -2894,6 +3139,10 @@ class Handler(BaseHTTPRequestHandler):
                     conn.execute("UPDATE termine SET kunde_id=NULL WHERE kunde_id=?", (rid,))
                 if table == "pakete":
                     conn.execute("DELETE FROM aufgaben_vorlagen WHERE paket_id=?", (rid,))
+                if table == "vertragsdokumente" and old["status"] != "Entwurf":
+                    raise BadRequest("Unterschriebene Verträge lassen sich nicht löschen.")
+                if table == "vertraege" and conn.execute("SELECT 1 FROM vertragsdokumente WHERE vertrag_id=?", (rid,)).fetchone():
+                    raise BadRequest("Dieser Vertrag wurde digital unterschrieben und lässt sich nicht löschen. Bitte archivieren.")
                 if table == "fahrten":   # Fahrten werden storniert, nicht gelöscht; nur eine leere, nicht beendete GPS-Aufzeichnung darf weg
                     if not (old["quelle"] == "GPS" and old["km_ende"] is None):
                         raise BadRequest("Fahrten lassen sich nicht löschen. Bitte als storniert markieren, mit Grund.")
@@ -2929,6 +3178,86 @@ class Handler(BaseHTTPRequestHandler):
                        **({"Grund (gesperrter Monat)": grund} if grund else {})})
                 return self.send_json({"ok": True})
         return self.send_json({"error": "Methode nicht erlaubt"}, 405)
+
+    # -- Digitale Verträge: abschließen, mailen, nachprüfen ------------------
+    def api_vertrag(self, method, did, was, user):
+        with db() as conn:
+            d = conn.execute("SELECT * FROM vertragsdokumente WHERE id=?", (did,)).fetchone()
+            if not d:
+                return self.send_json({"error": "Diesen Vertrag gibt es nicht."}, 404)
+            if was == "pruefen" and method == "GET":
+                if d["status"] != "Unterschrieben":
+                    return self.send_json({"ok": False, "grund": "noch nicht unterschrieben"})
+                return self.send_json({"ok": vertrag_nachpruefen(conn, d), "pruefsumme": d["pruefsumme"]})
+            if was == "abschluss" and method == "POST":
+                vertrag_abschliessen(conn, d, self.read_json(limit=8 * 1024 * 1024), user, self.client_ip(),
+                                     self.headers.get("User-Agent") or "")
+                return self.send_json(row_dict(conn.execute("SELECT * FROM vertragsdokumente WHERE id=?", (did,)).fetchone()))
+            if was == "senden" and method == "POST":
+                data = self.read_json()
+                if d["status"] != "Unterschrieben":
+                    raise BadRequest("Erst nach der Unterschrift lässt sich der Vertrag verschicken.")
+                an = str(data.get("an") or "").strip()
+                if not re.fullmatch(r"[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+", an):
+                    raise BadRequest("Bitte eine gültige E-Mail-Adresse eingeben.")
+                kid = data.get("konto")
+                if not str(kid or "").isdigit():
+                    raise BadRequest("Bitte ein Mailkonto wählen.")
+                cfg = konto_cfg(conn, int(kid))
+                v = conn.execute("SELECT datei, datei_name FROM vertraege WHERE id=?", (d["vertrag_id"],)).fetchone()
+                pdf = (UPLOADS / v["datei"]).read_bytes()
+                betreff = str(data.get("betreff") or d["titel"])[:200]
+                text = str(data.get("text") or "")[:20000] + (("\n\n" + cfg["signatur"]) if cfg["signatur"] else "")
+                titel, name = d["titel"], v["datei_name"]
+        out = {}
+        err = pfm.send_mail(cfg, an, betreff, text, attachments=[(name, pdf, "application", "pdf")], out=out)
+        if err:
+            raise BadRequest(f"Versand fehlgeschlagen: {err}")
+        hinweis = ""
+        try:   # Kopie unter Gesendet, wie im Postfach
+            import imaplib
+            m, _ = pfm.postfach_open(cfg)
+            try:
+                sent = pfm.pf_role_folder(m, "sent")
+                if sent and out.get("raw"):
+                    m.append(imap_quote(sent), "(\\Seen)", imaplib.Time2Internaldate(time.time()), out["raw"])
+            finally:
+                with contextlib.suppress(Exception):
+                    m.logout()
+        except Exception as e:  # noqa
+            hinweis = f"Verschickt, aber nicht unter Gesendet abgelegt ({type(e).__name__})."
+        with db() as conn:
+            audit(conn, user, "Vertrag per Mail verschickt", "vertragsdokumente", did, titel, {"An": an, "Von": cfg["adresse"]})
+        return self.send_json({"ok": True, "hinweis": hinweis})
+
+    # -- Eigene Unterschrift (/api/unterschrift): einmal hinterlegen, wird bei Rolle Fotograf/Künstler eingesetzt --
+    def api_unterschrift(self, method, user):
+        with db() as conn:
+            if method == "GET":
+                bild = fotograf_unterschrift(conn)
+                if not bild:
+                    return self.send_json({"error": "Noch keine Unterschrift hinterlegt."}, 404)
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(bild)))
+                self.send_header("Cache-Control", "private, no-store")
+                self.end_headers()
+                return self.wfile.write(bild)
+            alt = get_setting(conn, "fotograf_unterschrift")
+            if method == "PUT":
+                bild = jpeg_aus_dataurl(self.read_json(limit=4 * 1024 * 1024).get("bild"))
+                fname = secrets.token_hex(16) + ".jpg"
+                (UPLOADS / fname).write_bytes(bild)
+                set_setting(conn, "fotograf_unterschrift", fname)
+                audit(conn, user, "Eigene Unterschrift hinterlegt", "settings", None, "Unterschrift")
+            elif method == "DELETE":
+                set_setting(conn, "fotograf_unterschrift", "")
+                audit(conn, user, "Eigene Unterschrift entfernt", "settings", None, "Unterschrift")
+            else:
+                return self.send_json({"error": "Methode nicht erlaubt"}, 405)
+        if alt:   # unterschriebene Verträge haben eine eigene Kopie, die alte Datei wird nicht mehr gebraucht
+            datei_loeschen(alt)
+        return self.send_json({"ok": True})
 
     # -- Fahrtenbuch (/api/fahrtenbuch/...) --------------------------------
     def api_fahrtenbuch(self, method, p, user):
@@ -3363,6 +3692,8 @@ class Handler(BaseHTTPRequestHandler):
             if method == "POST":
                 data = self.read_json(limit=DATEI_MAX * 4 // 3 + 4096)
                 grund = sperre_pruefen(conn, table, r, row_dict(r), data) if table == "ausgaben" else ""
+                if table == "vertraege" and conn.execute("SELECT 1 FROM vertragsdokumente WHERE vertrag_id=?", (rid,)).fetchone():
+                    raise BadRequest("Das PDF eines digital unterschriebenen Vertrags lässt sich nicht ersetzen.")
                 fname, anzeige, groesse = datei_speichern(data.get("data"), data.get("name"), DATEI_TABELLEN[table])
                 vals = {"datei": fname, "datei_name": anzeige}
                 if table == "dokumente":

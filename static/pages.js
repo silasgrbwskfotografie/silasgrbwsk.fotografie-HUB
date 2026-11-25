@@ -588,10 +588,12 @@ App.pages.einstellungen = async (view) => {
       <div class="card" id="pushCard"></div>
       <div class="card" id="avCard"></div>
       <div class="card" id="mkCard"></div>
+      <div class="card" id="fgCard"></div>
     </div>`;
   pushKarte($('#pushCard'));
   vorlagenKarte($('#avCard'), pakete);
   mailkontenKarte($('#mkCard'));
+  fotografKarte($('#fgCard'), s);
   $('#sichNeu').addEventListener('click', async () => {
     try { await api('sicherungen', 'POST', {}); toast('Sicherung erstellt'); router(); } catch (e) { toast(e.message); }
   });
@@ -626,7 +628,8 @@ const dateiKnoepfe = (table, x) => x.datei ? `<a class="btn sm" href="/api/datei
 const groesse = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round((n || 0) / 1024)) + ' KB';
 
 /* ---------- Verträge und Dokumente ---------- */
-const VERTRAG_ARTEN = ['Saisonvertrag', 'Einwilligungs- und Nutzungsvereinbarung', 'Sponsoring'];
+const VERTRAG_ARTEN = ['Saisonvertrag', 'Einwilligungs- und Nutzungsvereinbarung', 'Sponsoring', 'Model-Release', 'TFP-Vertrag', 'Property-Release',
+  'Datenschutzinformation', 'Shootingvertrag', 'Firmenshooting', 'Einwilligung Mitarbeitende'];
 function fristBadge(v) {
   if (!v.kuendigen_bis) return '';
   const n = tageBis(v.kuendigen_bis);
@@ -674,6 +677,7 @@ App.pages.vertraege = async (view) => {
         : '<p class="muted">Noch keine Dokumente.</p>'}</div>
     </div>`;
   $('#vNeu').addEventListener('click', () => editRecord('vertraege', 'Vertrag anlegen', vertragFelder({})));
+  digitaleVertraege($('.grid', view), kunden);
   $('#dNeu').addEventListener('click', () => editRecord('dokumente', 'Dokument hochladen', dokFelder({})));
   $('#vListe').addEventListener('click', (ev) => {
     const id = ev.target.closest('button')?.dataset.vertrag;
@@ -1658,6 +1662,298 @@ App.pages.fahrten = async (view, ...rest) => {
     }
   });
 };
+
+/* ---------- Digitale Verträge: Vorlage wählen, für einen Kunden vorbereiten, auf dem Tablet unterschreiben ----------
+   Schreibweise wie vertragsdoc.py: "# Titel", "## Überschrift", "- Punkt", "[ ]" / "[x]", "{{Feld}}", "{{Unterschrift: Rolle}}", "{{Unterschrift?: Rolle}}" */
+const V_FELD = /\{\{\s*Unterschrift\??\s*:[^}]*\}\}|\{\{\s*([^{}]{1,80}?)\s*\}\}|\[( |x|X)\]/g;
+const V_SIG = /^\s*\{\{\s*Unterschrift(\?)?\s*:\s*([^{}]{1,80}?)\s*\}\}\s*$/;
+const vIstFotograf = r => /^(fotograf|künstler)/i.test(r.trim());
+
+function vParse(text) {
+  const bloecke = [];
+  let box = 0;
+  for (let zeile of String(text || '').replace(/\r\n/g, '\n').replace(/­/g, '').split('\n')) {
+    zeile = zeile.replace(/\s+$/, '');
+    if (!zeile.trim()) { bloecke.push({ t: 'leer' }); continue; }
+    const m = V_SIG.exec(zeile);
+    if (m) { bloecke.push({ t: 'sig', rolle: m[2], pflicht: !m[1] }); continue; }
+    let t = 'p';
+    for (const [pre, art] of [['# ', 'titel'], ['## ', 'h'], ['- ', 'li']]) if (zeile.startsWith(pre)) { t = art; zeile = zeile.slice(pre.length); break; }
+    const teile = [];
+    let pos = 0;
+    for (const f of zeile.matchAll(V_FELD)) {
+      if (f.index > pos) teile.push(zeile.slice(pos, f.index));
+      if (f[2] !== undefined) teile.push({ box: ++box, vor: /x/i.test(f[2]) });
+      else if (f[1]) teile.push({ feld: f[1] });
+      else teile.push(f[0]);
+      pos = f.index + f[0].length;
+    }
+    if (pos < zeile.length) teile.push(zeile.slice(pos));
+    bloecke.push({ t, teile });
+  }
+  return bloecke;
+}
+
+/* Dokument als HTML. modus: 'bearbeiten' (Felder und Kästchen änderbar), 'lesen'. sig(rolle, pflicht) liefert das HTML für Unterschriften. */
+function vDokHtml(bloecke, werte, modus, sig) {
+  const f = werte.felder || {}, h = werte.haken || {};
+  const teil = x => {
+    if (typeof x === 'string') return esc(x);
+    if ('box' in x) {
+      const an = x.box in h ? h[x.box] : x.vor;
+      return modus === 'bearbeiten' ? `<input type="checkbox" class="v-box" data-box="${x.box}"${an ? ' checked' : ''} aria-label="Ankreuzfeld ${x.box}">`
+        : `<span class="v-kasten">${an ? '✕' : ''}</span>`;
+    }
+    const w = f[x.feld] || '';
+    return modus === 'bearbeiten' ? `<input class="v-feld" data-feld="${esc(x.feld)}" value="${esc(w)}" placeholder="${esc(x.feld)}" aria-label="${esc(x.feld)}" size="${Math.max(8, Math.min(40, (w || x.feld).length + 2))}">`
+      : (w ? `<b>${esc(w)}</b>` : '<span class="v-leer">_______________</span>');
+  };
+  return bloecke.map(b => {
+    if (b.t === 'leer') return '<div class="v-abstand"></div>';
+    if (b.t === 'sig') return sig(b.rolle, b.pflicht);
+    const inhalt = b.teile.map(teil).join('');
+    return b.t === 'titel' ? `<h1 class="v-titel">${inhalt}</h1>` : b.t === 'h' ? `<h3 class="v-h">${inhalt}</h3>`
+      : b.t === 'li' ? `<div class="v-li">${inhalt}</div>` : `<div class="v-p">${inhalt}</div>`;
+  }).join('');
+}
+
+/* Eingaben aus dem Dokument lesen; gleiche Feldnamen haben denselben Wert */
+function vWerte(box) {
+  const felder = {}, haken = {};
+  $$('.v-feld', box).forEach(i => { if (i.value.trim()) felder[i.dataset.feld] = i.value.trim(); });
+  $$('.v-box', box).forEach(c => { haken[c.dataset.box] = c.checked; });
+  return { felder, haken };
+}
+function vFelderKoppeln(box) {
+  box.addEventListener('input', (ev) => {
+    const n = ev.target.dataset?.feld;
+    if (!n) return;
+    $$('.v-feld', box).forEach(i => { if (i !== ev.target && i.dataset.feld === n) i.value = ev.target.value; });
+  });
+}
+
+/* Karte auf der Seite Verträge: Entwürfe und unterschriebene digitale Verträge */
+async function digitaleVertraege(grid, kunden) {
+  const [doks, vorlagen] = await Promise.all([api('vertragsdokumente'), api('vertragsvorlagen')]);
+  const kname = id => byId(kunden, id)?.name || '';
+  grid.insertAdjacentHTML('afterbegin', `<div class="card" id="digiKarte"><h2>Digitale Verträge</h2>
+    <div class="btn-row"><button type="button" class="btn primary" id="digiNeu">Vertrag vorbereiten</button><a class="btn" href="#/vertragsvorlagen">Vorlagen bearbeiten</a></div>
+    ${doks.length ? `<table class="tbl karten"><tbody>${doks.map(d => `<tr><td class="k-titel"><a class="linkbtn" href="#/vertrag/${d.id}"><b>${esc(d.titel)}</b></a></td>
+      <td class="k-kunde">${esc(kname(d.kunde_id))}</td>
+      <td class="k-status">${d.status === 'Unterschrieben' ? `<span class="badge ok">unterschrieben ${datum(d.abgeschlossen_am)}</span>` : '<span class="badge warn">Entwurf</span>'}</td>
+      <td class="k-rest">${d.status === 'Entwurf' ? `<a class="btn sm primary" href="#/unterschreiben/${d.id}">Unterschreiben</a>` : `<a class="btn sm" href="/api/datei/vertraege/${d.vertrag_id}" target="_blank" rel="noopener">PDF</a>`}</td></tr>`).join('')}</tbody></table>`
+      : '<p class="muted small">Noch kein digitaler Vertrag. Wähle eine Vorlage und einen Kunden, dann unterschreibt der Kunde auf dem Tablet.</p>'}</div>`);
+  $('#digiNeu').addEventListener('click', async () => {
+    const [kontakte, auftraege] = await Promise.all([api('kontakte'), api('auftraege')]);
+    const felder = [
+      { key: 'vorlage_id', label: 'Vorlage', type: 'select', required: true, options: [['', 'bitte wählen']].concat(vorlagen.filter(v => v.aktiv).map(v => [v.id, v.name])) },
+      { key: 'kunde_id', label: 'Kunde', type: 'select', required: true, options: [['', 'bitte wählen']].concat(kunden.filter(k => !k.archiviert).map(k => [k.id, k.name])) },
+      { key: 'kontakt_id', label: 'Ansprechperson (optional)', type: 'select', options: [['', 'erste des Kunden']].concat(kontakte.map(c => [c.id, `${c.name} (${kname(c.kunde_id)})`])) },
+      { key: 'auftrag_id', label: 'Auftrag (optional, füllt Datum, Ort und Betrag)', type: 'select', options: [['', 'ohne']].concat(auftraege.filter(a => !a.archiviert).slice(-200).map(a => [a.id, `${datum(a.datum)} ${a.begegnung || ''} (${kname(a.kunde_id)})`])) },
+    ];
+    editRecord('vertragsdokumente', 'Vertrag vorbereiten', felder, {}, { danach: (was, r) => { location.hash = '#/vertrag/' + r.id; } });
+  });
+}
+
+/* Editor: Felder ausfüllen, Kästchen setzen, Text bei Bedarf für diesen Vertrag anpassen */
+App.pages.vertrag = async (view, id) => {
+  const [d, kunden, vertraege] = await Promise.all([api('vertragsdokumente/' + Number(id)), api('kunden'), api('vertraege')]);
+  const werte = JSON.parse(d.werte || '{}');
+  const kunde = byId(kunden, d.kunde_id) || {};
+  const fertig = d.status === 'Unterschrieben';
+  const sigs = JSON.parse(d.unterschriften || '[]');
+  const sigHtml = (rolle, pflicht) => {
+    if (fertig) { const x = sigs.find(s => s.rolle === rolle); return `<div class="v-sig"><b>Unterschrift ${esc(rolle)}</b>: ${x ? `${esc(x.name)}, ${esc(x.ort || '')} ${datum(x.zeit)} ${esc((x.zeit || '').slice(11, 16))} Uhr` : 'nicht geleistet (freiwillig)'}</div>`; }
+    return `<div class="v-sig">Unterschrift <b>${esc(rolle)}</b>${pflicht ? '' : ' (freiwillig)'}${vIstFotograf(rolle) ? ': wird mit deiner hinterlegten Unterschrift gesetzt' : ': auf dem Tablet'}</div>`;
+  };
+  const zeichnen = () => {
+    $('#vDok').innerHTML = vDokHtml(vParse(fertig ? d.text : $('#vText')?.value ?? d.text), fertig ? werte : { ...werte, ...vWerte($('#vDok')) }, fertig ? 'lesen' : 'bearbeiten', sigHtml);
+  };
+  view.innerHTML = head(d.titel, `${kunde.name || ''} · ${fertig ? 'unterschrieben am ' + datum(d.abgeschlossen_am) : 'Entwurf'}`)
+    + `<div class="toolbar"><a class="btn" href="#/vertraege">Zur Liste</a>
+      ${fertig ? `<a class="btn primary" href="/api/datei/vertraege/${d.vertrag_id}" target="_blank" rel="noopener">PDF ansehen</a>
+        <button class="btn" id="vSenden">Per Mail senden</button><button class="btn" id="vPruefen">Prüfsumme prüfen</button>`
+      : `<button class="btn" id="vSpeichern">Speichern</button><button class="btn primary" id="vUnterschreiben">Zum Unterschreiben</button>
+        <button class="btn" id="vTextAn">Text anpassen</button><button class="btn danger" id="vLoeschen">Entwurf löschen</button>`}</div>
+    ${fertig ? `<p class="muted small">Prüfsumme SHA-256: <code class="pruef">${esc(d.pruefsumme)}</code></p>` : ''}
+    <div class="card hidden" id="vTextKarte"><h2>Text dieses Vertrags</h2>
+      <p class="muted small">Gilt nur für diesen Vertrag, die Vorlage bleibt gleich. Schreibweise: "## Überschrift", "- Punkt", "[ ]" Kästchen, "{{Feld}}", "{{Unterschrift: Rolle}}", "{{Unterschrift?: Rolle}}" freiwillig.</p>
+      <textarea class="input v-text" id="vText" rows="16">${esc(d.text)}</textarea></div>
+    <div class="card v-dok" id="vDok"></div>`;
+  zeichnen();
+  if (fertig) {
+    $('#vPruefen').addEventListener('click', async () => {
+      const r = await api(`vertragsdokumente/${d.id}/pruefen`);
+      alert(r.ok ? 'Prüfsumme stimmt: Text, Eingaben und Unterschriften sind unverändert.' : 'ACHTUNG: Die Prüfsumme stimmt nicht mehr. Die gespeicherten Daten wurden verändert.');
+    });
+    $('#vSenden').addEventListener('click', () => vertragSenden(d, werte));
+    return;
+  }
+  vFelderKoppeln($('#vDok'));
+  const speichern = async () => {
+    const r = await api('vertragsdokumente/' + d.id, 'PUT', { text: $('#vText').value, werte: vWerte($('#vDok')) });
+    Object.assign(d, r);
+    return r;
+  };
+  $('#vText').addEventListener('input', () => { clearTimeout(zeichnen._t); zeichnen._t = setTimeout(zeichnen, 400); });
+  $('#vTextAn').addEventListener('click', () => $('#vTextKarte').classList.toggle('hidden'));
+  $('#vSpeichern').addEventListener('click', async () => { try { await speichern(); toast('Gespeichert'); } catch (e) { toast(e.message); } });
+  $('#vUnterschreiben').addEventListener('click', async () => { try { await speichern(); location.hash = '#/unterschreiben/' + d.id; } catch (e) { toast(e.message); } });
+  $('#vLoeschen').addEventListener('click', async () => {
+    if (!confirm('Diesen Entwurf löschen?')) return;
+    try { await api('vertragsdokumente/' + d.id, 'DELETE'); toast('Gelöscht'); location.hash = '#/vertraege'; } catch (e) { toast(e.message); }
+  });
+};
+
+async function vertragSenden(d, werte) {
+  const konten = await api('postfach/konten').catch(() => []);
+  if (!konten.length) return toast('Bitte zuerst ein Mailkonto in den Einstellungen einrichten.');
+  const an = (werte.felder || {})['Kunde E-Mail'] || '';
+  const dlg = $('#modal');
+  dlg.innerHTML = `<form class="modal-box" id="vsForm"><h2>Vertrag per Mail senden</h2>
+    <div class="field"><label for="vs_konto">Absender</label><select class="input" id="vs_konto">${konten.map(k => `<option value="${k.id}">${esc(k.adresse)}</option>`).join('')}</select></div>
+    <div class="field"><label for="vs_an">An</label><input class="input" type="email" id="vs_an" value="${esc(an)}" required></div>
+    <div class="field"><label for="vs_betreff">Betreff</label><input class="input" id="vs_betreff" value="${esc(d.titel)}" required></div>
+    <div class="field"><label for="vs_text">Text</label><textarea class="input" id="vs_text" rows="6">Hallo,\n\nanbei der unterschriebene Vertrag als PDF.</textarea></div>
+    <p class="muted small">Das PDF hängt an, die Signatur des Mailkontos kommt dazu. Eine Kopie landet unter Gesendet.</p>
+    <div class="modal-foot"><span></span><span class="btn-row"><button type="button" class="btn" id="vsZu">Abbrechen</button><button class="btn primary" id="vsLos">Senden</button></span></div></form>`;
+  dlg.showModal();
+  $('#vsZu').addEventListener('click', () => dlg.close());
+  $('#vsForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    $('#vsLos').disabled = true;
+    try {
+      const r = await api(`vertragsdokumente/${d.id}/senden`, 'POST', { konto: Number($('#vs_konto').value), an: $('#vs_an').value.trim(), betreff: $('#vs_betreff').value, text: $('#vs_text').value });
+      dlg.close(); toast(r.hinweis || 'Verschickt');
+    } catch (e) { toast(e.message); $('#vsLos').disabled = false; }
+  });
+}
+
+/* Unterschriftsfeld für Stift, Finger oder Maus. Liefert { leer(), jpeg(), loeschen() } */
+function unterschriftsfeld(canvas) {
+  const ctx = canvas.getContext('2d');
+  let striche = 0, zeichnet = false, letzt = null;
+  const groesse = () => {
+    const r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, r.width, r.height);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111';
+    striche = 0;
+  };
+  const punkt = ev => { const r = canvas.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top, p: ev.pressure || 0.5 }; };
+  canvas.addEventListener('pointerdown', (ev) => { ev.preventDefault(); canvas.setPointerCapture(ev.pointerId); zeichnet = true; letzt = punkt(ev); });
+  canvas.addEventListener('pointermove', (ev) => {
+    if (!zeichnet) return;
+    ev.preventDefault();
+    for (const e of (ev.getCoalescedEvents ? ev.getCoalescedEvents() : [ev])) {
+      const p = punkt(e);
+      ctx.lineWidth = ev.pointerType === 'pen' ? 1.2 + p.p * 2.4 : 2.4;
+      ctx.beginPath(); ctx.moveTo(letzt.x, letzt.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      letzt = p;
+    }
+    striche++;
+  });
+  const ende = () => { zeichnet = false; };
+  canvas.addEventListener('pointerup', ende);
+  canvas.addEventListener('pointercancel', ende);
+  groesse();
+  return { leer: () => striche < 3, jpeg: () => canvas.toDataURL('image/jpeg', 0.85), loeschen: groesse };
+}
+
+/* Unterschriftsmodus fürs Tablet: Vollbild, der Kunde füllt offene Felder aus und unterschreibt */
+App.pages.unterschreiben = async (view, id) => {
+  const d = await api('vertragsdokumente/' + Number(id));
+  if (d.status !== 'Entwurf') { location.hash = '#/vertrag/' + d.id; return; }
+  document.body.classList.add('kiosk');
+  const werte = JSON.parse(d.werte || '{}');
+  const bloecke = vParse(d.text);
+  const pads = {};
+  const sigHtml = (rolle, pflicht) => vIstFotograf(rolle)
+    ? `<div class="v-sig fertig"><img src="/api/unterschrift" alt="Unterschrift ${esc(rolle)}" class="v-sigbild"><div class="small">Unterschrift ${esc(rolle)}</div></div>`
+    : `<div class="v-sig" data-rolle="${esc(rolle)}"><div class="small"><b>Unterschrift ${esc(rolle)}</b>${pflicht ? '' : ' (freiwillig, nur wenn zutreffend)'}</div>
+        <canvas class="v-pad" aria-label="Unterschriftsfeld ${esc(rolle)}"></canvas>
+        <div class="btn-row"><input class="input" data-signame="${esc(rolle)}" placeholder="Vor- und Nachname" aria-label="Name zur Unterschrift ${esc(rolle)}">
+          <button type="button" class="btn sm" data-padweg="${esc(rolle)}">Löschen</button></div></div>`;
+  view.innerHTML = `<div class="kiosk-kopf"><img src="/static/logo.png" alt="silasgrbwsk. Fotografie" class="kiosk-logo"><span class="muted small">Bitte lesen, offene Felder ausfüllen und unterschreiben.</span></div>
+    <div class="card v-dok gross" id="vDok">${vDokHtml(bloecke, werte, 'bearbeiten', sigHtml)}</div>
+    <div class="card kiosk-ende">
+      <div class="field"><label for="k_ort">Ort der Unterschrift</label><input class="input" id="k_ort" value="${esc((werte.felder || {}).Ort || '')}"></div>
+      <label class="check"><input type="checkbox" id="k_ok"> Ich habe den Vertrag gelesen und bin mit dem Inhalt einverstanden.</label>
+      <div class="btn-row"><button class="btn primary gross" id="k_los">Verbindlich unterschreiben</button><a class="btn" href="#/vertrag/${d.id}">Abbrechen</a></div>
+      <p class="muted small">Die Unterschrift wird mit Zeitpunkt und Gerät gespeichert. Danach lässt sich der Vertrag nicht mehr ändern.</p></div>`;
+  vFelderKoppeln($('#vDok'));
+  $$('.v-sig[data-rolle]').forEach(el => { pads[el.dataset.rolle] = unterschriftsfeld($('canvas', el)); });
+  $('#vDok').addEventListener('click', (ev) => { const r = ev.target.closest('[data-padweg]')?.dataset.padweg; if (r) pads[r].loeschen(); });
+  $('#k_los').addEventListener('click', async () => {
+    if (!$('#k_ok').checked) return alert('Bitte bestätigen, dass der Vertrag gelesen wurde.');
+    const unterschriften = {};
+    for (const b of bloecke.filter(x => x.t === 'sig' && !vIstFotograf(x.rolle))) {
+      const pad = pads[b.rolle], name = $(`[data-signame="${CSS.escape(b.rolle)}"]`).value.trim();
+      if (pad.leer()) { if (b.pflicht) return alert(`Bitte unterschreiben: ${b.rolle}`); continue; }
+      if (!name) return alert(`Bitte den Namen zur Unterschrift eingeben: ${b.rolle}`);
+      unterschriften[b.rolle] = { name, bild: pad.jpeg() };
+    }
+    const btn = $('#k_los'); btn.disabled = true; btn.textContent = 'Wird gespeichert ...';
+    try {
+      await api(`vertragsdokumente/${d.id}/abschluss`, 'POST', { werte: vWerte($('#vDok')), unterschriften, ort: $('#k_ort').value.trim() });
+      view.innerHTML = `<div class="card kiosk-danke"><h1>Vielen Dank!</h1><p>Der Vertrag ist unterschrieben.</p>
+        <a class="btn" href="#/vertrag/${d.id}">Fertig</a></div>`;
+    } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = 'Verbindlich unterschreiben'; }
+  });
+};
+
+/* Vorlagen pflegen */
+App.pages.vertragsvorlagen = async (view) => {
+  const vorlagen = await api('vertragsvorlagen');
+  const felder = [
+    { key: 'name', label: 'Name', required: true, full: true },
+    { key: 'art', label: 'Art (für die Ablage unter Verträge)', type: 'select', options: [['', 'ohne']].concat(VERTRAG_ARTEN.map(a => [a, a])) },
+    { key: 'sort', label: 'Reihenfolge', type: 'number' },
+    { key: 'aktiv', label: 'Aktiv (beim Vorbereiten wählbar)', type: 'check', def: 1 },
+    { key: 'text', label: 'Text. "## Überschrift", "- Punkt", "[ ]" Kästchen, "{{Feld}}", "{{Unterschrift: Rolle}}", "{{Unterschrift?: Rolle}}" freiwillig', type: 'textarea', full: true },
+  ];
+  view.innerHTML = head('Vertragsvorlagen', 'Änderungen gelten für neu vorbereitete Verträge, unterschriebene bleiben wie sie sind')
+    + `<div class="toolbar"><a class="btn" href="#/vertraege">Zurück</a><button class="btn primary" id="vvNeu">Vorlage anlegen</button></div>
+    <div class="card"><table class="tbl"><tbody>${vorlagen.map(v => `<tr${v.aktiv ? '' : ' class="muted"'}><td><button type="button" class="linkbtn" data-vv="${v.id}"><b>${esc(v.name)}</b></button>
+      <br><span class="muted small">${esc(v.art || '')} · Version ${v.version}</span></td>
+      <td class="muted small">${vParse(v.text).filter(b => b.t === 'sig').map(b => esc(b.rolle)).join(', ')}</td></tr>`).join('')}</tbody></table></div>`;
+  $('#vvNeu').addEventListener('click', () => editRecord('vertragsvorlagen', 'Vorlage anlegen', felder, { text: '# Titel\n\nText\n\n{{Unterschrift: Fotograf}}\n\n{{Unterschrift: Kunde}}\n' }));
+  view.addEventListener('click', (ev) => {
+    const vid = ev.target.closest('button')?.dataset.vv;
+    if (vid) editRecord('vertragsvorlagen', 'Vorlage bearbeiten', felder, byId(vorlagen, vid), { ohneLoeschen: false });
+  });
+};
+
+/* Einstellungen: Angaben und hinterlegte Unterschrift des Fotografen */
+async function fotografKarte(box, s) {
+  const felder = [['fotograf_name', 'Name'], ['fotograf_firma', 'Firma'], ['fotograf_strasse', 'Straße und Hausnummer'], ['fotograf_plz_ort', 'PLZ und Ort'],
+    ['fotograf_email', 'E-Mail'], ['fotograf_telefon', 'Telefon'], ['fotograf_weblink', 'Weblink']];
+  const hat = await fetch('/api/unterschrift', { method: 'HEAD' }).then(r => r.ok).catch(() => false);
+  box.innerHTML = `<h2>Deine Angaben für Verträge</h2>
+    <form id="fgForm">${felder.map(([k, l]) => fieldHtml({ key: k, label: l }, s[k])).join('')}<button class="btn sm primary">Speichern</button></form>
+    <h2 class="zwischen">Deine Unterschrift</h2>
+    ${hat ? '<img src="/api/unterschrift" alt="Hinterlegte Unterschrift" class="v-sigbild">' : '<p class="muted">Noch keine Unterschrift hinterlegt. Sie wird bei Fotograf und Künstler automatisch eingesetzt.</p>'}
+    <div class="btn-row"><button type="button" class="btn sm" id="fgSig">${hat ? 'Neu unterschreiben' : 'Unterschrift hinterlegen'}</button></div>`;
+  $('#fgForm', box).addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try { await api('einstellungen', 'PUT', Object.fromEntries(felder.map(([k]) => [k, ev.target.elements[k].value.trim()]))); toast('Gespeichert'); } catch (e) { toast(e.message); }
+  });
+  $('#fgSig', box).addEventListener('click', () => {
+    const dlg = $('#modal');
+    dlg.innerHTML = `<div class="modal-box"><h2>Unterschrift hinterlegen</h2><canvas class="v-pad" id="fgPad" aria-label="Unterschriftsfeld"></canvas>
+      <div class="modal-foot"><button type="button" class="btn" id="fgWeg">Löschen</button><span class="btn-row"><button type="button" class="btn" id="fgZu">Abbrechen</button>
+      <button type="button" class="btn primary" id="fgOk">Speichern</button></span></div></div>`;
+    dlg.showModal();
+    const pad = unterschriftsfeld($('#fgPad'));
+    $('#fgWeg').addEventListener('click', pad.loeschen);
+    $('#fgZu').addEventListener('click', () => dlg.close());
+    $('#fgOk').addEventListener('click', async () => {
+      if (pad.leer()) return toast('Bitte unterschreiben.');
+      try { await api('unterschrift', 'PUT', { bild: pad.jpeg() }); dlg.close(); toast('Unterschrift gespeichert'); fotografKarte(box, s); } catch (e) { toast(e.message); }
+    });
+  });
+}
 
 /* ---------- App auf dem Home-Bildschirm und Push (nach dem Vorbild des Hubs) ---------- */
 /* iPhone: Push geht nur, wenn das Tool als App auf dem Home-Bildschirm liegt (ab iOS 16.4) */

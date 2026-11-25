@@ -1,0 +1,206 @@
+Art: Datenschutzinformation
+
+# Datenschutzinformation gemäß Art. 13 und 14 DSGVO
+
+## VERANTWORTLICHE STELLE
+Firma: {{Fotograf Firma}}
+Vor- und Nachname: {{Fotograf Name}}
+Straße und Hausnummer: {{Fotograf Straße}}
+Postleitzahl Stadt: {{Fotograf PLZ Ort}}
+Telefon: {{Fotograf Telefon}}
+E-Mail: {{Fotograf E-Mail}}
+
+## DATENSCHUTZBEAUFTRAGTER
+Vor- und Nachname: {{Datenschutzbeauftragter Name}}
+Straße und Hausnummer: {{Datenschutzbeauftragter Straße}}
+Postleitzahl und Stadt: {{Datenschutzbeauftragter PLZ Ort}}
+Telefon: {{Datenschutzbeauftragter Telefon}}
+E-Mail: {{Datenschutzbeauftragter E-Mail}}
+
+Betroffene können sich jederzeit mit einer Beschwerde an die zuständige Aufsichtsbehörde wenden. Die zuständige Aufsichtsbehörde richtet sich nach dem Bundesland des Wohnsitzes des Betroffenen. Eine Liste der Aufsichtsbehörden mit Anschrift ist einsehbar unter: www.bfdi.bund.de.
+
+Mit folgenden Informationen möchten wir Ihnen einen Überblick über die Verarbeitung Ihrer personenbezogenen Daten durch uns im Zusammenhang mit der Beauftragung, Anfertigung und Veröffentlichung von Foto- bzw. Videoaufnahmen sowie über Ihre Rechte aus dem Datenschutzrecht geben. Personenbezogene Daten sind hierbei alle Daten, mit denen Sie persönlich identifiziert werden können. Der für die Verarbeitung von personenbezogenen Daten Verantwortliche ist diejenige natürliche oder juristische Person, die allein oder gemeinsam mit anderen über die Zwecke und Mittel der Verarbeitung von personenbezogenen Daten entscheidet.
+
+## ZWECKE UND RECHTSGRUNDLAGEN DER VERARBEITUNG
+
+Wir verarbeiten personenbezogenen Daten im Einklang mit den Bestimmungen der europäischen Datenschutz-Grundverordnung (DSGVO) und dem Bundesdatenschutzgesetz (BDSG), sofern diese für eine Vertragsbegründung, -durchführung, -erfüllung sowie zur Durchführung vorvertraglicher Maßnahmen erforderlich sind. Soweit zur Anbahnung oder Durchführung eines Vertragsverhältnisses oder im Rahmen der Durchführung vorvertraglicher Maßnahmen personenbezogene Daten erforderlich sind, ist eine Verarbeitung gemäß Art. 6 Abs. 1 lit. b DSGVO rechtmäßig.
+
+Wird uns eine ausdrückliche Einwilligung zur Verarbeitung von personenbezogenen Daten für bestimmte Zwecke erteilt (z. B. Weitergabe an Dritte, Werbung und Marketing), ist die Rechtmäßigkeit dieser Verarbeitung auf Basis der Einwilligung nach Art. 6 Abs. 1 lit. a DSGVO gegeben. Eine erteilte Einwilligung kann jederzeit mit Wirkung für die Zukunft widerrufen werden. Überdies fragen wir – zusätzlich zu der nachfolgend erläuterten gesetzlichen Erlaubnis – immer dann nach Ihrem Einverständnis, wenn uns dies mit verhältnismäßigem Aufwand möglich ist. Dies ist bei großen Veranstaltungen leider nicht immer möglich.
+
+Sofern erforderlich und gesetzlich zulässig, verarbeiten wir Daten über die eigentlichen Vertragszwecke hinaus zur Erfüllung rechtlicher Verpflichtungen gemäß Art. 6 Abs. 1 lit. c DSGVO. Darüber hinaus erfolgt eine Verarbeitung ggf. zur Wahrung berechtigter Interessen von uns oder Dritten sowie zur Abwehr und Geltendmachung von Rechtsansprüchen gemäß Art. 6 Abs. 1 lit. f DSGVO. Gegebenenfalls werden wir unter Angabe des berechtigten Interesses gesondert informieren, soweit dies gesetzlich vorgegeben ist.
+
+Erstellte Bild-, Ton- und Filmdaten dienen z. B. als Dokumentations-, Informations-, Werbungs-, Referenz- und Anschauungsmaterial sowohl auf Veranstaltungen, Messen als auch auf den Webseiten, Social-Media-Kanälen, Bilddatenbanken, Printmedien, Plakaten, Bewegtbildangeboten und sonstigen Medien oder der Presse. Sofern uns durch Sie als Vertragspartei die Nutzungs- und Veröffentlichungsrechte gewährt wurden, dient die Veröffentlichung der werbewirksamen Außendarstellung unseres Unternehmens im Internet. Der Veröffentlichungszeitraum sowie die Zielpräsenzen werden dem Betroffenen im Rahmen in der Veröffentlichungsoption im Vertrag mitgeteilt.
+
+Unsere Social-Media-Auftritte sollen eine möglichst umfassende Präsenz im Internet gewährleisten. Hierbei handelt es sich um ein berechtigtes Interesse im Sinne von Art. 6 Abs. 1 lit. f DSGVO. Die von den sozialen Netzwerken initiierten Analyseprozesse beruhen ggf. auf abweichenden Rechtsgrundlagen, die von den Betreibern der sozialen Netzwerke anzugeben sind (z. B. Einwilligung im Sinne des Art. 6 Abs. 1 lit. a DSGVO).
+
+## KATEGORIEN und QUELLEN PERSONENBEZOGENER DATEN
+
+Wir verarbeiten nur solche Kontaktdaten, die mit der Vertragsbegründung bzw. den vorvertraglichen Maßnahmen in Zusammenhang stehen. Dies können allgemeine Daten zur Person bzw. Personen des Unternehmens sein (Name, Anschrift, Kontaktdaten, Alter, besonderes Datum, etc.) sowie ggf. weitere Bild-, Ton- und Filmdaten, die uns im Rahmen der Begründung des Vertrags übermittelt werden oder die bei der Erfüllung unserer vertraglichen Zwecke durch uns oder einen beauftragten Dienstleister entstehen. Soweit sich aus Ton- und Bild- oder Filmdaten Hinweise auf ethnische Herkunft, Religion, Standort oder Gesundheit ergeben (z. B. Hautfarbe, Kopfbedeckung, Brille, Behinderung), verarbeiten wir auch diese.
+
+## DATENVERARBEITUNG DURCH SOZIALE NETWERKE
+
+Wir unterhalten öffentlich zugängliche Profile in sozialen Netzwerken. Die im Einzelnen von uns genutzten sozialen Netzwerke finden Sie weiter unten.
+
+Soziale Netzwerke wie Facebook, Twitter etc. können Ihr Nutzerverhalten in der Regel umfassend analysieren, wenn Sie deren Website oder eine Website mit integrierten Social-Media-Inhalten (z. B. Like-Buttons oder Werbebannern) besuchen. Durch den Besuch unserer Social-Media-Präsenzen werden zahlreiche datenschutzrelevante Verarbeitungsvorgänge ausgelöst. Im Einzelnen:
+
+Wenn Sie in Ihrem Social-Media-Account eingeloggt sind und unsere Social-Media-Präsenz besuchen, kann der Betreiber des Social-Media-Portals diesen Besuch Ihrem Benutzerkonto zuordnen. Ihre personenbezogenen Daten können unter Umständen aber auch dann erfasst werden, wenn Sie nicht eingeloggt sind oder keinen Account beim jeweiligen Social-Media-Portal besitzen. Diese Datenerfassung erfolgt in diesem Fall beispielsweise über Cookies, die auf Ihrem Endgerät gespeichert werden oder durch Erfassung Ihrer IP-Adresse.
+
+Mit Hilfe der so erfassten Daten können die Betreiber der Social-Media-Portale Nutzerprofile erstellen, in denen Ihre Präferenzen und Interessen hinterlegt sind. Auf diese Weise kann Ihnen interessenbezogene Werbung in- und außerhalb der jeweiligen Social-Media-Präsenz angezeigt werden. Sofern Sie über einen Account beim jeweiligen sozialen Netzwerk verfügen, kann die interessenbezogene Werbung auf allen Geräten angezeigt werden, auf denen Sie eingeloggt sind oder eingeloggt waren.
+
+Bitte beachten Sie außerdem, dass wir nicht alle Verarbeitungsprozesse auf den Social-Media-Portalen nachvollziehen können. Je nach Anbieter können daher ggf. weitere Verarbeitungsvorgänge von den Betreibern der Social-Media-Portale durchgeführt werden. Details hierzu entnehmen Sie den Nutzungsbedingungen und Datenschutzbestimmungen der jeweiligen Social-Media-Portale.
+
+## DAUER DER DATENSPEICHERUNG
+
+Soweit erforderlich, verarbeiten und speichern wir personenbezogenen Daten für die Dauer unserer Geschäftsbeziehung, bzw. zur Erfüllung vertraglicher Zwecke. Dies umfasst u. a. auch die Anbahnung und die Abwicklung eines Vertrages und Pflichten oder zur Ausübung bzw. Erfüllung der sich aus einem Gesetz oder einem Tarifvertrag, einer Betriebs- oder Dienstvereinbarung (Kollektivvereinbarung) ergebenden Rechte und Pflichten der Interessenvertretung der Beschäftigten erforderlich ist.
+
+Darüber hinaus unterliegen wir verschiedenen Aufbewahrungs- und Dokumentationspflichten, die sich unter anderem aus dem Handelsgesetzbuch (HGB) und der Abgabenordnung (AO) ergeben. Die dort vorgeschriebenen Fristen zur Aufbewahrung bzw. Dokumentation betragen zwei bis zehn Jahre. Schließlich richtet sich die Speicherdauer auch nach den gesetzlichen Verjährungsfristen, die z. B. nach den §§ 195 ff. des Bürgerlichen Gesetzbuches (BGB) in der Regel drei Jahre, in gewissen Fällen aber auch bis zu dreißig Jahre betragen können.
+
+Bild-, Ton- und Filmdaten werden vorbehaltlich eines Widerrufs der Einwilligung des/der Betroffenen auf unbestimmte Zeit zweckgebunden gespeichert nach 15 (fünfzehn) Jahren gelöscht, sobald sie für den Zweck ihrer Verarbeitung, Nachbestellungen, Rechtewahrung und Vermarktung nicht mehr erforderlich sind, soweit dem keine gesetzliche Aufbewahrungspflicht entgegensteht und sofern diese unter unserer Kenntnis gespeichert, verarbeitet und verbreitet werden.
+
+Die unmittelbar von uns über die Social-Media-Präsenz erfassten Daten werden von unseren Systemen gelöscht, sobald Sie uns zur Löschung auffordern, Ihre Einwilligung zur Speicherung widerrufen oder der Zweck für die Datenspeicherung entfällt. Gespeicherte Cookies verbleiben auf Ihrem Endgerät, bis Sie sie löschen. Zwingende gesetzliche Bestimmungen – insb. Aufbewahrungsfristen – bleiben unberührt.
+
+Auf die Speicherdauer Ihrer Daten, die von den Betreibern der sozialen Netzwerke zu eigenen Zwecken gespeichert werden, haben wir keinen Einfluss. Für Einzelheiten dazu informieren Sie sich bitte direkt bei den Betreibern der sozialen Netzwerke (z. B. in deren Datenschutzerklärung, siehe unten).
+
+EMPFÄNGER DER DATEN
+
+Wir geben Ihre personenbezogenen Daten innerhalb unseres Unternehmens ausschließlich an die Bereiche und Personen weiter, die diese Daten zur Erfüllung der vertraglichen und gesetzlichen Pflichten bzw. zur Umsetzung unseres berechtigten Interesses benötigen.
+
+Ihre personenbezogenen Daten werden in unserem Auftrag auf Basis von Auftragsverarbeitungsverträgen nach Art. 28 DSGVO verarbeitet. In diesen Fällen stellen wir sicher, dass die Verarbeitung von personenbezogenen Daten im Einklang mit den Bestimmungen der DSGVO erfolgen. Die Kategorien von Empfängern sind in diesem Fall Anbieter von Internetdienstleistern sowie Anbieter von Mitarbeitermanagementsystemen und -software.
+
+Eine Datenweitergabe an Empfänger außerhalb des Unternehmens erfolgt ansonsten nur, soweit gesetzliche Bestimmungen dies erlauben oder gebieten, die Weitergabe zur Erfüllung rechtlicher Verpflichtungen erforderlich ist oder uns Ihre Einwilligung vorliegt. Unter diesen Voraussetzungen können Empfänger personenbezogener Daten z. B. sein: Buchhalter, Steuerberater, öffentliche Stellen und Institutionen (z. B. Staatsanwaltschaft, Polizei, Aufsichtsbehörden, Finanzamt) bei Vorliegen einer gesetzlichen oder behördlichen Verpflichtung, Empfänger, an die die Weitergabe zur Vertragsbegründung oder -erfüllung unmittelbar erforderlich ist, wie z. B. Dienstleister für Versand (Post), Printprodukte (Flyer, Abzüge, Alben ...), Datentransfers (z. B. Onlinegalerien …), Web, und Print-Gestaltung (Werbe- und Designagenturen), Fotodatenbanken (iStock, Fotolia, etc. ), Presse und Redaktionen und international operierende Social-Media-Anbieter (Facebook, Instagram, Twitter, Pinterest …) sowie Fotodatenbanken. Sofern die Dienstleistung externer Dienstleister (Fotograf, Videograf … ) in Anspruch genommen wurde, erhalten wir von diesem/diesen die Bild-, Ton- und/oder Filmaufnahmen.
+
+Ihre Zahlungsdaten geben wir im Rahmen der Zahlungsabwicklung an das beauftragte Kreditinstitut weiter, sofern dies für die Zahlungsabwicklung erforderlich ist. Die Rechtsgrundlage für die Weitergabe der Daten ist hierbei Art. 6 Abs. 1 lit. b DSGVO.
+
+ÜBERMITTLUNG IN EIN DRITTLAND
+
+Eine Übermittlung von personenbezogenen Daten in Länder außerhalb des EWR (Europäischer Wirtschaftsraum) oder an eine internationale Organisation findet nur statt, soweit dies zur Abwicklung und somit zur Erfüllung des Vertrages oder, auf Ihren Antrag hin, zur Durchführung von vorvertraglichen Maßnahmen erforderlich ist, die Weitergabe gesetzlich vorgeschrieben ist oder Sie uns eine Einwilligung (Nutzungsrechte an Bild-, Ton- und Filmaufnahmen) erteilt haben. Zu den Empfängern können in diesen Fällen u. a. soziale Netzwerke zählen, die diese Daten nach dem Upload zu Zwecken der netzwerkweiten Darstellung gegebenenfalls auf Servern in Drittländern speichern.
+
+## IHRE RECHTE
+
+Hier finden Sie Ihre Rechte in Bezug auf Ihre personenbezogenen Daten. Einzelheiten dazu ergeben sich aus den Artikeln 7, 15–22 und 77 DSGVO. Sie können sich diesbezüglich an die verantwortliche Stelle oder den Datenschutzbeauftragten wenden.
+
+1) Recht auf Widerruf Ihrer datenschutzrechtlichen Einwilligung nach Art. 7 Abs. 3 S. 1 DSGVO
+
+Sie können eine Einwilligung in die Verarbeitung Ihrer personenbezogenen Daten jederzeit mit Wirkung für die Zukunft widerrufen. Die Rechtmäßigkeit der bis zum Widerruf erfolgten Verarbeitung wird davon jedoch nicht berührt.
+
+2) Auskunftsrecht nach Art. 15 DSGVO
+
+Sie haben das Recht, eine Bestätigung darüber zu verlangen, ob wir personenbezogene Daten verarbeiten, die Sie betreffen. Ist dies der Fall, so haben Sie das Recht auf Auskunft über diese personenbezogenen Daten sowie auf weitere Informationen, z. B. die Verarbeitungszwecke, die Kategorien verarbeiteter personenbezogener Daten, die Empfänger und die geplante Dauer der Speicherung bzw. die Kriterien für die Festlegung der Dauer.
+
+3) Recht auf Berichtigung und Vervollständigung nach Art. 16 DSGVO
+
+Sie haben das Recht, unverzüglich die Berichtigung unrichtiger Daten zu verlangen. Unter Berücksichtigung der Zwecke der Verarbeitung haben Sie das Recht, die Vervollständigung unvollständiger Daten zu verlangen.
+
+4) Recht auf Löschung („Recht auf Vergessenwerden“) nach Art. 17 DSGVO
+
+Sie haben ein Recht zur Löschung, soweit die Verarbeitung nicht erforderlich ist. Dies ist beispielsweise der Fall, wenn Ihre Daten für die ursprünglichen Zwecke nicht mehr notwendig sind, sie Ihre datenschutzrechtliche Einwilligungserklärung widerrufen haben oder die Daten unrechtmäßig verarbeitet wurden.
+
+5) Recht auf Einschränkung der Verarbeitung nach Art. 18 DSGVO
+
+Sie haben ein Recht auf Einschränkung der Verarbeitung, z. B. wenn Sie der Meinung sind, die personenbezogenen Daten seien unrichtig.
+
+6) Recht auf Datenübertragbarkeit nach Art. 20 DSGVO
+
+Sie haben das Recht, die Sie betreffenden personenbezogenen Daten in einem strukturierten, gängigen und maschinenlesbaren Format zu erhalten.
+
+7) Widerspruchsrecht nach Art. 21 DSGVO
+
+Sie haben das Recht, jederzeit aus Gründen, die sich aus Ihrer besonderen Situation ergeben, gegen die Verarbeitung bestimmter Sie betreffender personenbezogener Daten Widerspruch einzulegen.
+
+Im Falle von Direktwerbung haben Sie als betroffene Person das Recht, jederzeit Widerspruch gegen die Verarbeitung Sie betreffender personenbezogener Daten zum Zwecke derartiger Werbung einzulegen; dies gilt auch für das Profiling, soweit es mit solcher Direktwerbung in Verbindung steht.
+
+8) Automatisierte Entscheidung im Einzelfall einschließlich Profiling nach Art. 22 DSGVO
+
+Sie haben das Recht, nicht einer ausschließlich auf einer automatisierten Verarbeitung – einschließlich Profiling – beruhenden Entscheidung unterworfen zu werden, außer in den in Art. 22 DSGVO erwähnten Ausnahmetatbeständen. Eine ausschließlich auf einer automatisierten Verarbeitung – einschließlich Profiling – beruhende Entscheidungsfindung findet nicht statt.
+
+9) Beschwerde bei einer Datenschutzaufsichtsbehörde nach Art. 77 DSGVO
+
+Außerdem können Sie jederzeit Beschwerde bei einer Datenschutzaufsichtsbehörde einlegen, beispielsweise wenn Sie der Meinung sind, dass die Datenverarbeitung nicht im Einklang mit datenschutzrechtlichen Vorschriften steht.
+
+Wenn Sie einen unserer Social-Media-Auftritte (z. B. Facebook) besuchen, sind wir gemeinsam mit dem Betreiber der Social-Media-Plattform für die bei diesem Besuch ausgelösten Datenverarbeitungsvorgänge verantwortlich. Sie können Ihre Rechte (Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Beschwerde) grundsätzlich sowohl ggü. uns als auch ggü. dem Betreiber des jeweiligen Social-Media-Portals (z. B. ggü. Facebook) geltend machen.
+
+Bitte beachten Sie, dass wir trotz der gemeinsamen Verantwortlichkeit mit den Social-Media-Portal-Betreibern nicht vollumfänglich Einfluss auf die Datenverarbeitungsvorgänge der Social-Media-Portale haben. Unsere Möglichkeiten richten sich maßgeblich nach der Unternehmenspolitik des jeweiligen Anbieters.
+
+## WIDERSPRUCHSRECHT
+
+Soweit die Verarbeitung Ihre personenbezogenen Daten nach Art. 6 Abs. 1 lit. f DSGVO zur Wahrung berechtigter Interessen erfolgt, haben Sie gemäß Art. 21 DSGVO das Recht, aus Gründen, die sich aus Ihrer besonderen Situation ergeben, jederzeit Widerspruch gegen die Verarbeitung dieser Daten für die Zukunft einzulegen. Die Einwilligung kann auch auf einzelne Daten bezogen widerrufen werden. Durch den Widerruf wird die Rechtmäßigkeit der Datenverarbeitung, die aufgrund der Einwilligung in dem Zeitraum bis zum Widerruf erfolgt ist, nicht berührt. Wir löschen und verarbeiten diese personenbezogenen Daten dann nicht mehr, es sei denn, wir können zwingende schutzwürdige Gründe für die Verarbeitung nachweisen. Diese müssen Ihre Interessen, Rechte und Freiheiten überwiegen, oder die Verarbeitung muss der Geltendmachung, Ausübung oder Verteidigung von Rechtsansprüchen dienen. Soweit die Einwilligung nicht widerrufen wird, gilt sie zeitlich unbeschränkt. Der Widerruf kann grundsätzlich formfrei eingelegt werden. Aus Nachweisgründen bitten wir jedoch, den Widerruf per Post oder E-Mail an unsere verantwortliche Stelle im Sinne des Datenschutzrechtes zu senden.
+
+Bitte beachten Sie hierbei jedoch, dass dies keine endgültige Löschung aus dem Internet umfassen kann, da nicht ausgeschlossen werden kann, dass sich die Dateien z. B. in temporären Speichern oder Screenshots von Dritten befinden.
+
+## ERFORDERLICHKEIT DER BEREITSTELLUNG PERSONENBEZOGENER DATEN
+
+Die Bereitstellung personenbezogener Daten für die Entscheidung über einen Vertragsabschluss, die Vertragserfüllung oder zur Durchführung vorvertraglicher Maßnahmen erfolgt freiwillig. Wir können eine Entscheidung im Rahmen vertraglicher Maßnahmen jedoch nur treffen, sofern Sie solche personenbezogenen Daten angeben, die für den Vertragsabschluss, die Vertragserfüllung bzw. vorvertragliche Maßnahmen erforderlich sind.
+
+## AUTOMATISIERTE ENTSCHEIDUNGSFINDUNG
+
+Zur Begründung, Erfüllung oder Durchführung der Geschäftsbeziehung sowie für vorvertragliche Maßnahmen nutzen wir grundsätzlich keine voll automatisierte Entscheidungsfindung gemäß Art. 22 DSGVO. Sollten wir diese Verfahren in Einzelfällen einsetzen, werden wir Sie hierüber gesondert informieren bzw. Ihre Einwilligung einholen, sofern dies gesetzlich vorgegeben ist.
+
+## SOZIALE NETZWERKE IM EINZELNEN
+
+## Facebook
+
+Wir verfügen über ein Profil bei Facebook. Anbieter dieses Dienstes ist die Meta Platforms Ireland Limited, 4 Grand Canal Square, Grand Canal Harbour, Dublin 2, Irland. Die erfassten Daten werden nach Aussage von Facebook auch in die USA und in andere Drittländer übertragen.
+
+Sie können Ihre Werbeeinstellungen selbstständig in Ihrem Nutzer-Account anpassen. Klicken Sie hierzu auf folgenden Link und loggen Sie sich ein: https://www.facebook.com/settings?tab=ads.
+
+Die Datenübertragung in die USA wird auf die Standardvertragsklauseln der EU-Kommission gestützt. Details finden Sie hier: https://www.facebook.com/legal/EU_data_transfer_addendum und https://de-de.facebook.com/help/566994660333381.
+
+Details entnehmen Sie der Datenschutzerklärung von Facebook: https://www.facebook.com/about/privacy/.
+
+## Twitter
+
+Wir nutzen den Kurznachrichtendienst Twitter. Anbieter ist die Twitter International Company, One Cumberland Place, Fenian Street, Dublin 2, D02 AX07, Irland.
+
+Sie können Ihre Twitter-Datenschutzeinstellungen selbstständig in Ihrem Nutzer-Account anpassen. Klicken Sie hierzu auf folgenden Link und loggen Sie sich ein: https://twitter.com/personalization.
+
+Die Datenübertragung in die USA wird auf die Standardvertragsklauseln der EU-Kommission gestützt. Details finden Sie hier: https://gdpr.twitter.com/en/controller-to-controller-transfers.html.
+
+Details entnehmen Sie der Datenschutzerklärung von Twitter: https://twitter.com/de/privacy.
+
+## Instagram
+
+Wir verfügen über ein Profil bei Instagram. Anbieter dieses Dienstes ist die Meta Platforms Ireland Limited, 4 Grand Canal Square, Grand Canal Harbour, Dublin 2, Irland.
+
+Die Datenübertragung in die USA wird auf die Standardvertragsklauseln der EU-Kommission gestützt. Details finden Sie hier: https://www.facebook.com/legal/EU_data_transfer_addendum, https://help.instagram.com/519522125107875 und https://de-de.facebook.com/help/566994660333381.
+
+Details zu deren Umgang mit Ihren personenbezogenen Daten entnehmen Sie der Datenschutzerklärung von Instagram: https://help.instagram.com/519522125107875.
+
+## Pinterest
+
+Wir verfügen über ein Profil bei Pinterest. Betreiber ist die Pinterest Europe Ltd., Palmerston House, 2nd Floor, Fenian Street, Dublin 2, Irland. Details zu deren Umgang mit Ihren personenbezogenen Daten entnehmen Sie der Datenschutzerklärung von Pinterest: https://policy.pinterest.com/de/privacy-policy.
+
+## XING
+
+Wir verfügen über ein Profil bei XING. Anbieter ist die New Work SE, Dammtorstraße 30, 20354 Hamburg, Deutschland. Details zu deren Umgang mit Ihren personenbezogenen Daten entnehmen Sie der Datenschutzerklärung von XING: https://privacy.xing.com/de/datenschutzerklaerung.
+
+## LinkedIn
+
+Wir verfügen über ein Profil bei LinkedIn. Anbieter ist die LinkedIn Ireland Unlimited Company, Wilton Plaza, Wilton Place, Dublin 2, Irland. LinkedIn verwendet Werbecookies.
+
+Wenn Sie LinkedIn-Werbe-Cookies deaktivieren möchten, nutzen Sie bitte folgenden Link: https://www.linkedin.com/psettings/guest-controls/retargeting-opt-out.
+
+Die Datenübertragung in die USA wird auf die Standardvertragsklauseln der EU-Kommission gestützt. Details finden Sie hier: https://www.linkedin.com/legal/l/dpa und https://www.linkedin.com/legal/l/eu-sccs.
+
+Details zu deren Umgang mit Ihren personenbezogenen Daten entnehmen Sie der Datenschutzerklärung von LinkedIn: https://www.linkedin.com/legal/privacy-policy.
+
+## Tumblr
+
+Wir verfügen über ein Profil bei Tumblr. Anbieter ist die Tumblr, Inc., 35 East 21st St, 10th Floor, New York, NY 10010, USA. Details zu deren Umgang mit Ihren personenbezogenen Daten entnehmen Sie der Datenschutzerklärung von Tumblr: https://www.tumblr.com/privacy/de.
+
+## Vimeo
+
+Wir verfügen über ein Profil bei Vimeo. Anbieter ist die Vimeo, Inc., 555 West 18th Street, New York 10011, USA.
+
+Die Datenübertragung in die USA wird auf die Standardvertragsklauseln der EU-Kommission sowie nach Aussage von Vimeo auf „berechtigte Geschäftsinteressen“ gestützt. Details finden Sie hier: https://vimeo.com/privacy.
+
+Details zu deren Umgang mit Ihren personenbezogenen Daten entnehmen Sie der Datenschutzerklärung von Vimeo: https://vimeo.com/privacy.
+
+## YouTube
+
+Wir verfügen über ein Profil bei YouTube. Anbieter ist die Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irland. Details zu deren Umgang mit Ihren personenbezogenen Daten entnehmen Sie der Datenschutzerklärung von YouTube: https://policies.google.com/privacy?hl=de.
+
+## TikTok
+
+Wir verfügen über ein Profil bei TikTok. Anbieter ist die TikTok Technology Limited, 10 Earlsfort Terrace, Dublin, D02 T380, Irland. Details zu deren Umgang mit Ihren personenbezogenen Daten entnehmen Sie der Datenschutzerklärung von TikTok: https://www.tiktok.com/legal/privacy-policy?lang=de.
+
+Die Datenübertragung in nicht sichere Drittstaaten wird auf die Standardvertragsklauseln der EU-Kommission gestützt. Details finden Sie hier: https://www.tiktok.com/legal/privacy-policy?lang=de.

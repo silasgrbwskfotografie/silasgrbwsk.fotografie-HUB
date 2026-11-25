@@ -1,0 +1,102 @@
+Art: Sponsoring
+
+# SPONSORINGVERTRAG – FOTO- UND VIDEOPRODUKTION
+
+Zwischen
+
+{{Fotograf Firma}}
+Inhaber: {{Fotograf Name}}
+{{Fotograf Straße}}
+{{Fotograf PLZ Ort}}
+(im Folgenden „Fotograf“)
+
+und
+
+{{Kunde}}
+{{Straße + Hausnummer}}
+{{PLZ Ort}}
+(im Folgenden „Verein“)
+
+## §1 Vertragsgegenstand
+Der Fotograf unterstützt den Verein im Rahmen eines Sponsorings durch die Erstellung von Foto- und Videoaufnahmen.
+Die Leistungen umfassen insbesondere:
+- Begleitung von Spieltagen ({{Sportarten}})
+- ggf. Trainingseinheiten
+- Team-, Portrait- und Stimmungsaufnahmen
+- Content für Social Media und Vereinskommunikation
+
+Ein Anspruch auf vollständige Begleitung aller Termine besteht nicht.
+
+## §2 Sponsoring / Gegenleistung
+Die Zusammenarbeit erfolgt unentgeltlich.
+Als Gegenleistung verpflichtet sich der Verein zu:
+- Nennung des Fotografen bei jeder Veröffentlichung („Foto: Silas Grabowski“)
+oder
+- Verlinkung auf Social Media (@silasgrbwsk.fotografie)
+Zusätzlich kann eine Erwähnung als offizieller Medienpartner erfolgen.
+
+## §3 Nutzungsrechte Fotograf
+Der Verein räumt dem Fotografen das uneingeschränkte, zeitlich, räumlich und inhaltlich unbefristete Recht ein, die entstandenen Aufnahmen zu nutzen, insbesondere für:
+- Eigenwerbung
+- Social Media
+- Website & Portfolio
+- Präsentationen und Kundenakquise
+
+## §4 Nutzungsrechte Verein
+Der Verein erhält ein einfaches, nicht übertragbares Nutzungsrecht an den Aufnahmen für:
+- Social Media (z. B. Instagram, Facebook)
+- Website
+- Vereinskommunikation
+- Werbung im Zusammenhang mit dem Verein
+
+Eine Weitergabe oder kommerzielle Nutzung durch Dritte ist nur mit vorheriger Zustimmung des Fotografen zulässig.
+
+## §5 Nutzung durch Spieler & Mitglieder
+Spieler und Mitglieder des Vereins dürfen die Aufnahmen für:
+- private Zwecke
+- eigene Social Media
+verwenden, sofern keine kommerzielle Nutzung erfolgt.
+Eine kommerzielle Nutzung ist nur mit Zustimmung des Fotografen zulässig.
+
+## §6 Urheberkennzeichnung
+Bei jeder Veröffentlichung ist der Fotograf sichtbar zu nennen:
+- „Foto: Silas Grabowski“
+oder
+- Verlinkung (@silasgrbwsk.fotografie)
+Die Nennung muss im direkten Zusammenhang mit der Veröffentlichung erfolgen.
+
+## §7 Wasserzeichen
+Der Fotograf ist berechtigt, die Aufnahmen mit einem Wasserzeichen zu versehen.
+Das Entfernen oder Verändern des Wasserzeichens ist grundsätzlich nicht gestattet.
+Eine Entfernung ist nur zulässig, wenn der Fotograf eindeutig genannt oder verlinkt wird.
+
+## §8 Laufzeit
+Der Vertrag beginnt am {{Vertragsbeginn}} und wird auf unbestimmte Zeit geschlossen.
+Er kann von beiden Parteien mit einer Frist von 4 Wochen schriftlich gekündigt werden.
+
+## §9 Schlussbestimmungen
+Änderungen und Ergänzungen dieses Vertrags bedürfen der Schriftform.
+Sollten einzelne Bestimmungen unwirksam sein, bleibt die Wirksamkeit des übrigen Vertrags unberührt.
+
+## §10 Datenschutz und Persönlichkeitsrechte (DSGVO)
+Der Verein wird darauf hingewiesen, dass im Rahmen der Zusammenarbeit Foto- und Videoaufnahmen erstellt werden, auf denen Spieler, Mitglieder, Mitarbeiter sowie Zuschauer erkennbar sein können.
+Der Verein verpflichtet sich:
+- seine Mitglieder, Spieler und ggf. Zuschauer über die Anfertigung und Nutzung der Aufnahmen zu informieren
+- sicherzustellen, dass erforderliche Einwilligungen gemäß Datenschutz-Grundverordnung (DSGVO) sowie nach dem Kunsturhebergesetz (KUG) eingeholt werden, sofern diese notwendig sind
+Der Fotograf ist berechtigt, die Aufnahmen im Rahmen der vereinbarten Nutzungsrechte zu verwenden, insbesondere für:
+- Eigenwerbung
+- Social Media
+- Website und Portfolio
+Dabei achtet der Fotograf darauf, keine berechtigten Interessen der abgebildeten Personen zu verletzen.
+
+## §11 Bildbearbeitung, Speicherung und Rohdaten
+Die vom Fotografen erstellten Foto- und Videoaufnahmen werden durch den Fotografen nach eigenem Ermessen bearbeitet. Dies umfasst insbesondere Farbkorrekturen, Retusche, Zuschnitt sowie den individuellen Bildstil des Fotografen.
+Der Verein erkennt an, dass die finale Auswahl und Bearbeitung der Aufnahmen im kreativen Ermessen des Fotografen liegt.
+Die entstandenen Aufnahmen werden durch den Fotografen in einer digitalen Cloud gespeichert und archiviert. Die Speicherung erfolgt auf unbestimmte Zeit, um eine spätere Nutzung, Nachbearbeitung oder erneute Bereitstellung zu ermöglichen.
+Ein Anspruch des Vereins auf dauerhafte Verfügbarkeit oder erneute Bereitstellung einzelner Aufnahmen besteht jedoch nicht.
+Die Herausgabe von unbearbeiteten Originaldateien (Rohdaten, insbesondere RAW-Dateien) ist grundsätzlich ausgeschlossen, sofern nicht ausdrücklich schriftlich etwas anderes vereinbart wurde.
+Der Fotograf ist berechtigt, die Aufnahmen für eigene Archivzwecke sowie im Rahmen der vereinbarten Nutzungsrechte weiterhin zu speichern und zu verwenden.
+
+{{Unterschrift: Fotograf}}
+
+{{Unterschrift: Verein}}

@@ -1,0 +1,67 @@
+Art: Einwilligungs- und Nutzungsvereinbarung
+
+# EINWILLIGUNGS- UND NUTZUNGSVEREINBARUNG FÜR FOTO- UND VIDEOAUFNAHMEN
+
+## (1) Foto- und Videoaufnahmen
+Im Rahmen der Zusammenarbeit bzw. Veranstaltung erstellt der Fotograf Foto- und/oder Videoaufnahmen, auf denen Spieler, Mitglieder, Mitarbeiter, Veranstaltungsbeteiligte sowie gegebenenfalls Zuschauer erkennbar sein können.
+
+## (2) Datenschutz und Einwilligungen
+Der Veranstalter informiert die betroffenen Personen über die Anfertigung und Nutzung der Aufnahmen und holt, soweit gesetzlich erforderlich und in seinem Verantwortungsbereich liegend, notwendige Einwilligungen gemäß DSGVO und KUG ein.
+
+## (3) Nutzungsrecht des Fotografen
+Der Fotograf erhält das zeitlich, räumlich und inhaltlich unbeschränkte Recht, die Aufnahmen für Eigenwerbung zu verwenden, insbesondere für:
+- Social Media,
+- Website,
+- Portfolio,
+- sonstige Präsentations- und Werbezwecke.
+Der Fotograf darf die Aufnahmen bearbeiten, vervielfältigen und veröffentlichen, soweit keine berechtigten Interessen der abgebildeten Personen verletzt werden.
+
+## (4) Nutzungsrecht des Veranstalters
+Der Veranstalter erhält ein einfaches, nicht übertragbares Nutzungsrecht für:
+- Social Media,
+- Website,
+- Vereins- und Veranstaltungsdokumentation,
+- Werbung und Sponsoring im Zusammenhang mit dem Verein bzw. der Veranstaltung.
+
+## (5) Weitergabe an Dritte und Presse
+Eine Weitergabe der Aufnahmen durch den Veranstalter an Dritte ist nur nach vorheriger Rücksprache und Zustimmung des Fotografen zulässig. Dies gilt insbesondere für Zeitungen, Presse- und Medienunternehmen, Sportportale, Sponsoren und andere Organisationen.
+
+## (6) Nutzung durch Spieler und Mitglieder
+Spieler und Mitglieder dürfen die Aufnahmen für private und nicht kommerzielle Zwecke, insbesondere auf Social Media, verwenden.
+Eine Markierung oder namentliche Nennung des Fotografen ist für Spieler und Mitglieder bei einer privaten oder nicht kommerziellen Veröffentlichung ausdrücklich nicht erforderlich.
+Eine freiwillige Nennung, z. B. „Foto: Silas Grabowski“ oder @silasgrbwsk.fotografie, ist erwünscht.
+
+## (7) Urheberbenennung durch den Veranstalter
+Bei Veröffentlichungen durch den Veranstalter ist der Fotograf im direkten Zusammenhang mit der Veröffentlichung gut sichtbar zu nennen, z. B. durch „Foto: Silas Grabowski“ oder @silasgrbwsk.fotografie.
+
+## (8) Wasserzeichen
+Der Fotograf darf die Aufnahmen mit einem Wasserzeichen versehen. Das Entfernen, Verändern oder Beschneiden ist grundsätzlich nicht gestattet.
+Der Veranstalter darf das Wasserzeichen entfernen, wenn der Fotograf bei der Veröffentlichung entsprechend Absatz 7 genannt wird. Für Spieler und Mitglieder besteht auch hierbei keine zusätzliche Verpflichtung zur Nennung des Fotografen.
+
+## AUFNAHMEN
+Land: {{Land der Aufnahmen}} [ ] Deutschland
+Datum: {{Datum}}
+Beschreibung/Veranstaltung: {{Beschreibung/Veranstaltung}}
+
+Die Vergütung erfolgt wie folgt:
+[ ] Unentgeltlich
+[ ] Betrag: {{Betrag}} €
+
+## KÜNSTLER (FOTOGRAF / FILMEMACHER)
+{{Fotograf Name}}
+{{Fotograf Straße}}
+{{Fotograf PLZ Ort}}
+{{Fotograf E-Mail}}
+{{Fotograf Telefon}}
+
+{{Unterschrift: Fotograf}}
+
+## Veranstalter/Verein
+Name: {{Kunde}}
+Ansprechpartner: {{Ansprechpartner}}
+Straße + Hausnummer: {{Straße + Hausnummer}}
+PLZ: {{PLZ}}
+Ort: {{Sitz}}
+Land: {{Land}} [ ] Deutschland
+
+{{Unterschrift: Verein}}

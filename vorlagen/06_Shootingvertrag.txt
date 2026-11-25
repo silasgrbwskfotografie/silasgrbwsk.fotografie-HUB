@@ -1,0 +1,108 @@
+Art: Shootingvertrag
+
+# SHOOTINGVERTRAG & EINWILLIGUNG ZUR BILDNUTZUNG
+
+## zwischen
+{{Fotograf Name}}
+{{Fotograf Straße}}
+{{Fotograf PLZ Ort}}
+{{Fotograf E-Mail}}
+{{Fotograf Telefon}}
+
+{{Unterschrift: Fotograf}}
+
+## und
+Name, Vorname: {{Name, Vorname}}
+Straße + Hausnummer: {{Straße + Hausnummer}}
+PLZ: {{PLZ}}
+Ort: {{Wohnort}}
+Land: {{Land}} [ ] Deutschland
+Telefon-Nr.: {{Kunde Telefon}}
+Geb.-datum/Geschlecht: {{Geburtsdatum}} [ ] m [ ] w [ ] d
+E-Mail: {{Kunde E-Mail}}
+
+## §1 Vertragsgegenstand
+Der Fotograf erstellt im Rahmen eines Fotoshootings Bildaufnahmen der Kundin.
+Details:
+- Datum: {{Datum}}
+- Ort: {{Ort}}
+- Dauer: {{Dauer}}
+- Art des Shootings: {{Art des Shootings}}
+
+## §2 Vergütung
+Die Kundin zahlt für das Shooting ein Honorar in Höhe von {{Betrag}} €.
+- Zahlungsart: {{Zahlungsart}}
+- Fällig: [ ] vor [ ] nach dem Shooting
+Hinweis (falls Kleinunternehmer):
+Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.
+
+## §3 Leistungen des Fotografen
+Der Fotograf erbringt folgende Leistungen:
+- Durchführung des Shootings
+- Auswahl und Bearbeitung der Bilder
+- Lieferung von ca. {{Anzahl Bilder}} bearbeiteten Bildern
+- Lieferung innerhalb von {{Lieferzeit in Tagen}} Tagen
+Die Auswahl der finalen Bilder erfolgt durch den Fotografen, sofern nichts anderes vereinbart wurde.
+
+## §4 Nutzungsrechte (Kundin)
+Die Kundin erhält ein einfaches Nutzungsrecht an den Bildern für:
+- private Nutzung (z. B. Social Media, Druck)
+- Keine kommerzielle Nutzung ohne gesonderte Vereinbarung
+Eine Bearbeitung oder Weitergabe der Bilder an Dritte ist nur mit Zustimmung des Fotografen erlaubt.
+
+## §5 Urheberrecht
+Alle Bilder bleiben geistiges Eigentum des Fotografen (§ 7 UrhG).
+Der Fotograf ist berechtigt, die Bilder im Rahmen der erteilten Einwilligung zu nutzen.
+
+## §6 Einwilligung zur Bildnutzung (bitte ankreuzen)
+Die Kundin / das Model entscheidet freiwillig über die Nutzung der entstandenen Bilder:
+[ ] JA, ich stimme zu, dass der Fotograf die entstandenen Bilder verwenden darf für:
+- Social Media (z. B. Instagram, TikTok)
+- Webseite des Fotografen
+- Portfolio (online & offline)
+- Eigenwerbung
+[ ] NEIN, ich stimme nicht zu, dass die Bilder veröffentlicht oder genutzt werden.
+
+Hinweise zur Einwilligung:
+- Die Nutzung erfolgt unentgeltlich.
+- Die Einwilligung ist freiwillig und kann jederzeit mit Wirkung für die Zukunft widerrufen werden.
+- Bereits veröffentlichte Inhalte bleiben von einem Widerruf unberührt.
+- Eine Weitergabe an Dritte erfolgt nicht ohne gesonderte Zustimmung.
+
+## §7 Verhalten & Haftung
+Die Kundin ist für ihr Verhalten während des Shootings selbst verantwortlich.
+Der Fotograf haftet nur bei Vorsatz und grober Fahrlässigkeit.
+Für technische Ausfälle oder Datenverlust wird keine Haftung übernommen.
+
+## §8 Terminabsage / Ausfall
+- Absage bis 24 Stunden vorher: kostenfrei
+- Danach: {{Ausfallgebühr in Prozent}} % des Honorars können berechnet werden
+Bei Ausfall durch den Fotografen wird ein Ersatztermin angeboten.
+
+## §9 Minderjährige
+Ist die Kundin unter 18 Jahre alt:
+Unterschrift eines Erziehungsberechtigten zwingend erforderlich
+Der Erziehungsberechtigte bestätigt:
+- Zustimmung zum Shooting
+- Zustimmung zu allen Vertragsinhalten
+- Zustimmung zur Bildnutzung (inkl. §6)
+Name Erziehungsberechtigter: {{Name Erziehungsberechtigter}}
+
+## §10 Schlussbestimmungen
+- Änderungen und Ergänzungen bedürfen der Schriftform
+- Es gilt deutsches Recht
+- Sollte eine Bestimmung unwirksam sein, bleibt der Vertrag im Übrigen wirksam
+
+=> Bei Minderjährigen Unterschriften der Eltern. Wenn das Model noch minderjährig oder nicht voll geschäftsfähig ist, versichert der Sorgeberechtigte, dass er das alleinige Sorgerecht hat oder berechtigt ist, diese Erklärung auch im Namen etwaiger weiterer Sorgeberechtigter verbindlich abzugeben.
+
+{{Unterschrift?: Erziehungsberechtigter (alleiniges Sorgerecht)}}
+
+{{Unterschrift?: Erziehungsberechtigter 2}}
+
+## ZEUGE (muss volljährig und voll geschäftsfähig sein)
+
+{{Unterschrift?: Zeuge}}
+
+=> Minderjährige Models über 15 Jahre erklären sich mit ihrer zusätzlichen Unterschrift über die vorstehenden vertraglichen Bedingungen einverstanden und räumen dem Künstler die Nutzungsrechte an dem entstandenem Aufnahmematerial ein, auch über das 18. Lebensjahr hinaus.
+
+{{Unterschrift: Kundin / Model}}

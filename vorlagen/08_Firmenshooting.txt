@@ -1,0 +1,92 @@
+Art: Firmenshooting
+
+# VERTRAG FIRMENSHOOTING
+Mitarbeiterportraits und Gruppenfoto inklusive Einräumung von Nutzungsrechten
+
+## FOTOGRAF (Auftragnehmer)
+{{Fotograf Firma}}
+{{Fotograf Name}}
+{{Fotograf Straße}}, {{Fotograf PLZ Ort}}
+Tel. {{Fotograf Telefon}}
+{{Fotograf E-Mail}}
+
+## AUFTRAGGEBER
+{{Kunde}}
+Ansprechpartner: {{Ansprechpartner}}
+Straße: {{Straße + Hausnummer}}
+PLZ / Ort: {{PLZ Ort}}
+Tel. / E-Mail: {{Kunde Telefon}} / {{Kunde E-Mail}}
+
+## § 1 Vertragsgegenstand
+Der Fotograf fertigt im Auftrag des Auftraggebers Einzelportraits der Mitarbeitenden sowie ein Gruppenfoto an.
+Datum: {{Datum}}
+Uhrzeit / Ort: {{Uhrzeit}} / {{Ort}}
+Anzahl Einzelportraits: {{Anzahl Einzelportraits}} Personen
+Gruppenfoto: [ ] drinnen [ ] draußen [ ] beides
+Gewünschter Look: [ ] neutraler Hintergrund [ ] im Betrieb [ ] {{Anderer Look}}
+Der Zeitplan pro Person wird vor dem Termin gemeinsam abgestimmt.
+
+## § 2 Leistungen des Fotografen
+- Durchführung des Shootings vor Ort, inklusive Aufbau von Licht und Hintergrund
+- Auswahl und Bearbeitung der Bilder in einheitlichem Look (Belichtung, Farbe, Zuschnitt, dezente Hautretusche)
+- Lieferung von {{Bilder pro Person}} bearbeiteten Bildern pro Person sowie {{Anzahl Gruppenfotos}} bearbeiteten Gruppenfotos
+- Lieferung als JPG in voller Auflösung (für Print) und weboptimiert (für Website und Social Media)
+- Bereitstellung über eine Online-Galerie innerhalb von {{Lieferzeit in Werktagen}} Werktagen nach dem Shooting; der Link ist mindestens 30 Tage aktiv
+Die Vorauswahl erfolgt durch den Fotografen, sofern nichts anderes vereinbart ist. Rohdaten (RAW) und nicht ausgewählte Aufnahmen werden nicht herausgegeben.
+
+## § 3 Vergütung
+Honorar Shooting: {{Honorar Shooting}} €
+Anfahrt: {{Anfahrt km}} km (ab km 11) × 0,30 € = {{Anfahrt Betrag}} €
+Gesamtbetrag: {{Betrag}} €
+Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.
+Die Rechnung wird nach Lieferung der Bilder gestellt und ist innerhalb von 14 Tagen ohne Abzug zu zahlen. [ ] Es wird eine Anzahlung von {{Anzahlung in Prozent}} % bei Buchung vereinbart, die auf den Gesamtbetrag angerechnet wird.
+Mehraufwand (weitere Personen oder Bilder) wird nach Absprache gesondert berechnet.
+
+## § 4 Mitwirkung des Auftraggebers
+- Der Auftraggeber stellt einen geeigneten Raum (mind. ca. 3 × 4 m, Steckdose in der Nähe) zur Verfügung und benennt eine Ansprechperson vor Ort.
+Einwilligungen der fotografierten Personen (bitte ankreuzen):
+[ ] Für alle fotografierten Personen liegt dem Auftraggeber bereits eine schriftliche Einwilligung vor, die die Anfertigung der Fotos und die Nutzung nach § 5 abdeckt (bei Minderjährigen mit Unterschrift der Erziehungsberechtigten). Der Auftraggeber sichert dies zu und stellt den Fotografen von Ansprüchen Dritter frei, die auf einer fehlenden oder widerrufenen Einwilligung beruhen.
+[ ] Die Einwilligung wird vor dem Shooting über das beigefügte Formular eingeholt. Bei Minderjährigen unterschreiben zusätzlich die Erziehungsberechtigten. Personen ohne Einwilligung werden nicht fotografiert.
+- Der Auftraggeber informiert die Mitarbeitenden rechtzeitig über Termin, Zeitplan und Kleidung und teilt vorab mit, wer nicht fotografiert werden möchte oder darf.
+- Für die rechtskonforme Nutzung der gelieferten Bilder, insbesondere die Beachtung eines Widerrufs oder des Ausscheidens von Mitarbeitenden, ist der Auftraggeber verantwortlich.
+
+## § 5 Nutzungsrechte
+Der Auftraggeber erhält nach vollständiger Zahlung ein einfaches, zeitlich und räumlich unbeschränktes Nutzungsrecht an den gelieferten Bildern für die eigene Unternehmenskommunikation:
+[ ] Website des Auftraggebers
+[ ] Social Media (z. B. LinkedIn, Instagram, Facebook)
+[ ] Printmedien (z. B. Flyer, Broschüren, Plakate, Anzeigen)
+[ ] Stellenanzeigen und Recruiting
+[ ] Interne Kommunikation (z. B. Intranet, Organigramm, Präsentationen)
+[ ] Sonstiges: {{Sonstige Nutzung}}
+Die Weitergabe an Dienstleister (z. B. Agentur, Druckerei) ist erlaubt, soweit sie der Umsetzung dieser Zwecke dient. Eine Weitergabe oder ein Verkauf an sonstige Dritte, die Nutzung in Bilddatenbanken sowie die Übertragung des Nutzungsrechts sind ohne schriftliche Zustimmung des Fotografen nicht gestattet.
+Zuschnitt und Größenänderung sind erlaubt, weitere Bearbeitungen (z. B. Filter, Montagen) nur mit Zustimmung.
+Bei Veröffentlichung ist der Fotograf als Urheber zu nennen, z. B. „Foto: silasgrbwsk.fotografie“. Auf der Website genügt eine Nennung im Bildnachweis oder Impressum.
+
+## § 6 Eigenwerbung des Fotografen
+Der Fotograf darf ausgewählte Bilder für sein Portfolio (Website, Social Media, Eigenwerbung) nur nutzen, wenn der Auftraggeber zustimmt und die abgebildete Person dies selbst schriftlich erlaubt hat (z. B. über das beigefügte Formular, Punkt 2).
+[ ] JA, der Auftraggeber stimmt der Nutzung für das Portfolio zu.
+[ ] NEIN, der Auftraggeber stimmt nicht zu.
+
+## § 7 Urheberrecht
+Das Urheberrecht verbleibt beim Fotografen (§ 7 UrhG). Es werden nur die in § 5 genannten Rechte eingeräumt.
+
+## § 8 Terminverschiebung und Absage
+- Verschiebung oder Absage bis 7 Tage vor dem Termin: kostenfrei
+- Danach: {{Ausfallgebühr in Prozent}} % des vereinbarten Honorars können berechnet werden
+- Fällt der Termin durch den Fotografen aus (z. B. Krankheit), wird kostenfrei ein Ersatztermin angeboten. Weitergehende Ansprüche bestehen nicht.
+
+## § 9 Haftung
+Der Fotograf haftet nur für Vorsatz und grobe Fahrlässigkeit. Dies gilt nicht für Schäden aus der Verletzung von Leben, Körper oder Gesundheit. Für Datenverlust durch technische Defekte haftet der Fotograf nur, soweit er diesen grob fahrlässig verursacht hat.
+
+## § 10 Datenschutz
+Der Fotograf verarbeitet die Daten der Mitarbeitenden (Name, Bildaufnahmen) ausschließlich zur Durchführung dieses Auftrags und im Rahmen der erteilten Einwilligungen. Die Bilder werden zur Sicherung von Nachbestellungen und Rechten archiviert und auf Wunsch des Auftraggebers oder nach Widerruf gelöscht, soweit keine gesetzlichen Aufbewahrungspflichten entgegenstehen.
+
+## § 11 Schlussbestimmungen
+- Änderungen und Ergänzungen bedürfen der Textform (z. B. E-Mail).
+- Es gilt deutsches Recht.
+- Sollte eine Bestimmung unwirksam sein, bleibt der Vertrag im Übrigen wirksam.
+- Anlage: Einwilligungserklärung Mitarbeitende
+
+{{Unterschrift: Fotograf}}
+
+{{Unterschrift: Auftraggeber}}

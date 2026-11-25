@@ -1,0 +1,66 @@
+Art: Model-Release
+
+# MODEL RELEASE – TON, FOTO & FILM
+
+Für die erhaltene Gegenleistung deren Erhalt hiermit bestätigt wird und durch Unterzeichnung dieser Freigabeerklärung (Model-Release) gewähre ich:
+
+dem Künstler, Lizenznehmer, Sub-Lizenznehmer, seinen Erben, Rechtsvertretern und -nachfolgern, Rechtspersonen, für die der Künstler handelt, und Rechtspersonen, die mit der Befugnis und Bevollmächtigung des Künstlers („Freigestellten Parteien“) handeln,
+
+unwiderruflich das uneingeschränkte Recht und die uneingeschränkte Erlaubnis, den Inhalt (Fotos, Illustrationen Videos oder Ton) auf denen ich teilweise oder vollständig zu sehen oder hören bin, einschließlich meiner Erscheinung oder meines Ebenbildes,
+
+in jeder Art und Weise, in jedem Format oder Medium,
+
+für jede denkbare (ausgeschlossen pornografische, illegale oder diffamierende oder persönlichkeitsverletzende) Verwendung zeitlich unbegrenzt zu nutzen und zu verwerten und wiederzuverwenden, insbesondere es zu lizenzieren was ebenso Kunst, Werbung, Illustrierung, künstlerische Zwecke, Promotion, Marketing und Verpackung jeder Art von Produkt, Handel oder Dienstleistung einschließt.
+
+Ich stimme folgenden Punkten zu:
+- Der Inhalt kann bearbeitet und in Verbindung mit anderen Bildern, Animationen, Text, Grafiken, Film, Audio und audiovisuellen Medien kombiniert, zugeschnitten und verändert genutzt werden.
+- Ich habe kein Recht, die Inhalte oder deren Nutzung einzusehen oder zu genehmigen, ebenso für Eigenwerbung zu nutzen.
+- Ich habe kein weiteres Recht auf zusätzliche Vergütung oder Abrechnung und werde keine Ansprüche aufgrund der Inhalte, aus welchem Grund auch immer, gegen den Künstler geltend machen.
+- Ich erkenne an und bestätige, dass dieses Release auch für meine Erben und Rechtsnachfolger bindend ist. Ich bin damit einverstanden, dass dieses Release unwiderruflich ist, weltweite Gültigkeit hat und unter Ausschluss des Kollisionsrechts dem Recht der Bundesrepublik Deutschland unterliegt.
+
+Ich befreie und entbinde hiermit den Künstler, Lizenznehmer, Sub-Lizenznehmer, seine Erben, Rechtsvertretern und -nachfolgern, Rechtspersonen, für die der Künstler handelt, und Rechtspersonen, die mit der Befugnis und Bevollmächtigung des Künstlers („Freigestellten Parteien“) handeln, von jeglicher Haftung aufgrund oder im Zusammenhang mit der Verwendung des Inhalts, ob absichtlich oder auf andere Weise, die möglicherweise bei der Erstellung oder in dessen weiterer Verarbeitung und Veröffentlichung entstehen oder erzeugt werden, einschließlich sämtlicher Ansprüche wegen Verleumdung, Ehrverletzung oder Verletzung der Privatsphäre oder der Veröffentlichungsrechte. Ich verpflichte mich, sie diesbezüglich schadlos zu halten. Ich erkenne an, dass die freigestellten Parteien nicht verantwortlich oder haftbar sind für unberechtigte Verwendungen oder Piraterie des Inhalts.
+
+Meine persönlichen Daten dürfen nicht der Öffentlichkeit zugänglich gemacht, sondern nur, soweit notwendig, im Zusammenhang mit der Lizenzierung des Aufnahmematerials verwendet werden (z. B. um Forderungen zu verteidigen oder zum Schutz rechtlicher Ansprüche). Die Daten dürfen so lange wie für diesen Zweck nötig aufbewahrt werden; dies schließt eine Weitergabe an Unterlizenznehmer / Rechtsnachfolger des Künstlers und eine Verwendung in Ländern mit abweichenden Datenschutz- und Geheimhaltungsbestimmungen ein, wo meine Daten ggf. gespeichert, abgerufen und genutzt werden.
+
+Ich habe vorstehende(s) Ermächtigung, Release und Vereinbarung vor der Unterzeichnung gelesen und verstehe den Inhalt vollständig. Diese Vereinbarung ist für mich, meine Erben, Rechtsvertreter und -nachfolger bindend. Sind einzelne Bestimmungen des Vertrages unwirksam, so wird hierdurch die Wirksamkeit der übrigen Bestimmungen nicht berührt. Ich versichere hiermit, dass ich mindestens 18 Jahre alt bin und die für die Unterzeichnung dieses Releases erforderliche volle Geschäftsfähigkeit besitze und zur Vertragsschließung in meinem Namen oder im Namen eines Minderjährigen als Elternteil oder gesetzlicher Vertreter berechtigt bin. Wenn das Model noch minderjährig oder nicht voll geschäftsfähig ist, versichert der Sorgeberechtigte, dass er das alleinige Sorgerecht hat oder berechtigt ist, diese Erklärung auch im Namen etwaiger weiterer Sorgeberechtigter verbindlich abzugeben.
+
+## AUFNAHMEN
+Land: {{Land der Aufnahmen}} [ ] Deutschland
+Datum: {{Datum}}
+Beschreibung: {{Beschreibung}}
+
+## KÜNSTLER (FOTOGRAF / FILMEMACHER)
+{{Fotograf Name}}
+{{Fotograf Straße}}
+{{Fotograf PLZ Ort}}
+{{Fotograf E-Mail}}
+{{Fotograf Telefon}}
+
+{{Unterschrift: Künstler}}
+
+## MODEL
+Name, Vorname: {{Name, Vorname}}
+Künstlername / Studio: {{Künstlername / Studio}}
+Straße + Hausnummer: {{Straße + Hausnummer}}
+PLZ: {{PLZ}}
+Ort: {{Wohnort}}
+Land: {{Land}} [ ] Deutschland
+Telefon-Nr.: {{Kunde Telefon}}
+Geb.-datum/Geschlecht: {{Geburtsdatum}} [ ] m [ ] w
+Ethnische Zugehörigkeit: {{Ethnische Zugehörigkeit}}
+E-Mail: {{Kunde E-Mail}}
+Weblink: {{Weblink}}
+
+=> Bei Minderjährigen Unterschriften der Eltern. Wenn das Model noch minderjährig oder nicht voll geschäftsfähig ist, versichert der Sorgeberechtigte, dass er das alleinige Sorgerecht hat oder berechtigt ist, diese Erklärung auch im Namen etwaiger weiterer Sorgeberechtigter verbindlich abzugeben.
+
+{{Unterschrift?: Erziehungsberechtigter (alleiniges Sorgerecht)}}
+
+{{Unterschrift?: Erziehungsberechtigter 2}}
+
+## ZEUGE (muss volljährig und voll geschäftsfähig sein)
+
+{{Unterschrift?: Zeuge}}
+
+=> Minderjährige Models über 15 Jahre erklären sich mit ihrer zusätzlichen Unterschrift über die vorstehenden vertraglichen Bedingungen einverstanden und räumen dem Künstler die Nutzungsrechte an dem entstandenem Aufnahmematerial ein, auch über das 18. Lebensjahr hinaus.
+
+{{Unterschrift: Model}}

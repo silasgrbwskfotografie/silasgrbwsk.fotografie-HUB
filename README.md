@@ -56,6 +56,14 @@ In der `.env` `STUDIO_ADMIN_PASSWORD` selbst eintragen, dann:
 docker compose -f docker-compose.lokal.yml up --build
 ```
 
+## Digitale Verträge
+
+Unter Verträge, Digitale Verträge: Vorlage und Kunde wählen, Felder ausfüllen (vieles ist vorausgefüllt), auf "Zum Unterschreiben" tippen
+und dem Kunden das Tablet geben. Er füllt offene Felder aus und unterschreibt mit Stift oder Finger. Deine eigene Unterschrift hinterlegst du
+einmal unter Einstellungen, sie wird bei den Rollen Fotograf und Künstler eingesetzt. Danach entsteht ein unveränderliches PDF mit
+Abschlussprotokoll und Prüfsumme (SHA-256), es liegt unter Verträge beim Kunden und lässt sich per Mail verschicken.
+Die Vorlagen stammen aus `vorlagen/` (Schreibweise in `vorlagen/LIESMICH.md`) und sind im Tool unter Vorlagen bearbeiten änderbar.
+
 ## Sicherung
 
 Solange der Server läuft, entsteht jede Nacht eine Kopie der Datenbank unter `data/backups/studio-JJJJ-MM-TT.db`.

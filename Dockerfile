@@ -15,6 +15,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY --chown=studio *.py ./
 COPY --chown=studio static ./static
+COPY --chown=studio vorlagen ./vorlagen
 
 USER studio
 VOLUME ["/data"]
