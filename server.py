@@ -56,7 +56,7 @@ import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.16"
+VERSION = "0.17"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -100,8 +100,16 @@ TABLES = {
         "name": "TEXT NOT NULL",
         "typ": "TEXT DEFAULT 'Verein'",                  # KUNDEN_TYPEN
         "parent_id": "INTEGER REFERENCES kunden(id)",    # Sparte gehört zu Verein
-        # Anschrift und Kontakt des Kunden selbst, füllt die Felder der digitalen Verträge
-        "strasse": "TEXT",                               # Straße und Hausnummer
+        # Anschrift und Kontakt des Kunden selbst (wie in Finom), füllt die Felder der digitalen Verträge
+        "vorname": "TEXT",                               # nur natürliche Person, name = "Vorname Nachname"
+        "nachname": "TEXT",
+        "kundennummer": "TEXT",                          # wird beim Anlegen vergeben, wenn leer (K-0001 ...)
+        "ust_id": "TEXT",                                # Unternehmen und Vereine
+        "steuernummer": "TEXT",                          # Steuernummer, bei Personen Steuerkennzeichen
+        "vereinsregister": "TEXT",                       # Vereine: Registernummer und Amtsgericht
+        "ansprechpartner": "TEXT",
+        "strasse": "TEXT",
+        "hausnummer": "TEXT",
         "plz": "TEXT",
         "ort": "TEXT",
         "land": "TEXT",
@@ -1048,6 +1056,15 @@ def check_row(conn, table, row):
                 date.fromisoformat(row["geburtsdatum"])
             except ValueError:
                 raise BadRequest("Bitte ein gültiges Geburtsdatum eingeben.")
+        if row.get("ust_id") and not re.fullmatch(r"[A-Z]{2}[0-9A-Z+*.]{2,12}", row["ust_id"].replace(" ", "").upper()):
+            raise BadRequest("Die USt-ID sieht nicht richtig aus (zum Beispiel DE123456789).")
+        if row.get("plz") and (row.get("land") or "Deutschland") == "Deutschland" and not re.fullmatch(r"[0-9]{5}", row["plz"]):
+            raise BadRequest("Eine deutsche Postleitzahl hat fünf Ziffern.")
+        if row.get("telefon") and not re.fullmatch(r"\+?[0-9 ()/\-]{4,30}", row["telefon"]):
+            raise BadRequest("Bitte eine gültige Telefonnummer eingeben.")
+        if row.get("kundennummer") and conn.execute("SELECT 1 FROM kunden WHERE kundennummer=? AND id != ?",
+                                                    (row["kundennummer"], row.get("id") or 0)).fetchone():
+            raise BadRequest("Diese Kundennummer ist schon vergeben.")
         if row.get("website") and not re.fullmatch(r"(https?://)?[^\s<>\"']+\.[^\s<>\"']+", row["website"]):
             raise BadRequest("Bitte eine gültige Webadresse eingeben.")
         if row.get("parent_id"):
@@ -1399,6 +1416,17 @@ def datei_speichern(raw_b64, name, erlaubt):
 def datei_loeschen(fname):
     if fname and re.fullmatch(r"[0-9a-f]{32}\.[a-z]{3}", fname):
         (UPLOADS / fname).unlink(missing_ok=True)
+
+
+def kunde_vorbereiten(conn, vals, old):
+    """Natürliche Person: Name aus Vor- und Nachname. Neue Kunden ohne Kundennummer bekommen die nächste freie (K-0001 ...)."""
+    row = {**(row_dict(old) if old else {}), **vals}
+    if row.get("typ") == "Einzelperson" and (row.get("vorname") or row.get("nachname")):
+        vals["name"] = " ".join(x for x in (row.get("vorname"), row.get("nachname")) if x)
+    if not row.get("kundennummer"):   # auch bestehende Kunden ohne Nummer beim nächsten Speichern
+        hoechste = max([int(r[0][2:]) for r in conn.execute("SELECT kundennummer FROM kunden WHERE kundennummer GLOB 'K-[0-9]*'")
+                        if r[0][2:].isdigit()] or [0])
+        vals["kundennummer"] = f"K-{hoechste + 1:04d}"
 
 
 def lieferlink_vorbereiten(conn, vals, old):
@@ -2164,12 +2192,15 @@ def auto_werte(conn, kunde_id, kontakt_id, auftrag_id, person_id=None):
         out.update({"Ansprechpartner": c["name"] or "", "Kunde E-Mail": c["email"] or "", "Kunde Telefon": c["telefon"] or ""})
     if k:   # Anschrift und Kontakt des Kunden; eigene Mail und Telefon des Kunden gehen vor die der Ansprechperson
         out["Kunde"] = k["name"]
-        out.update({x: y for x, y in {"Straße + Hausnummer": k["strasse"], "PLZ": k["plz"], "Wohnort": k["ort"], "Sitz": k["ort"],
+        if k["ansprechpartner"]:
+            out["Ansprechpartner"] = k["ansprechpartner"]
+        strasse = " ".join(x for x in (k["strasse"], k["hausnummer"]) if x)
+        out.update({x: y for x, y in {"Straße + Hausnummer": strasse, "PLZ": k["plz"], "Wohnort": k["ort"], "Sitz": k["ort"],
                                        "PLZ Ort": " ".join(z for z in (k["plz"], k["ort"]) if z), "Land": k["land"], "Weblink": k["website"],
                                        "Kunde E-Mail": k["email"], "Kunde Telefon": k["telefon"], "Geburtsdatum": datum_text(k["geburtsdatum"]),
                                        "Vertreten durch": k["vertreten_durch"]}.items() if y})
         if k["typ"] == "Einzelperson":
-            out["Name, Vorname"] = k["name"]
+            out["Name, Vorname"] = ", ".join(x for x in (k["nachname"], k["vorname"]) if x) or k["name"]
     a = conn.execute("SELECT * FROM auftraege WHERE id=?", (auftrag_id,)).fetchone() if auftrag_id else None
     if a:
         out.update({"Datum": datum_text(a["datum"]), "Ort": a["ort"] or "", "Uhrzeit": a["uhrzeit"] or "",
@@ -2429,6 +2460,8 @@ def speichern(conn, table, data, old, user, fest=None):
         vertrag_vorbereiten(conn, table, vals, old)
     if table == "lieferlinks":
         lieferlink_vorbereiten(conn, vals, old)
+    if table == "kunden":
+        kunde_vorbereiten(conn, vals, old)
     if not old:   # Vorgaben, damit die Prüfung auch beim Anlegen greift
         for k, d in (("typ", "Verein"), ("status", "Angefragt")):
             if k in cols and table in ("kunden", "auftraege") and not vals.get(k):

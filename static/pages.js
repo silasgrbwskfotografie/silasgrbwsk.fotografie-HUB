@@ -21,6 +21,10 @@ function fieldHtml(f, val) {
   if (f.type === 'check') {
     return `<div class="field${f.full ? ' full' : ''}"><label class="check"><input type="checkbox" id="${id}" name="${f.key}"${Number(v) ? ' checked' : ''}> ${esc(f.label)}</label></div>`;
   }
+  if (f.type === 'radio') {
+    return `<div class="field${f.full ? ' full' : ''}"><span class="lbl">${esc(f.label)}</span><div class="radio-row">${f.options.map(([w, t]) =>
+      `<label class="check"><input type="radio" name="${f.key}" value="${esc(w)}"${String(w) === String(v) ? ' checked' : ''}> ${esc(t)}</label>`).join('')}</div></div>`;
+  }
   if (f.type === 'file') {
     return `<div class="field${f.full ? ' full' : ''}"><label for="${id}">${esc(f.label)}</label>
       <input class="input" id="${id}" name="${f.key}" type="file" accept="${esc(f.accept || '')}">${v ? `<span class="muted small">Vorhanden: ${esc(v)}. Eine neue Datei ersetzt sie.</span>` : ''}</div>`;
@@ -48,6 +52,7 @@ function readForm(form, fields) {
   for (const f of fields) {
     if (f.type === 'file') continue;   // Dateien lädt editRecord nach dem Speichern hoch
     const el = form.elements[f.key];
+    if (!el) continue;
     out[f.key] = f.type === 'check' ? (el.checked ? 1 : 0) : f.type === 'euro' ? centVon(el.value) : el.value.trim();
   }
   return out;
@@ -119,28 +124,75 @@ function editRecord(table, title, fields, rec = {}, opts = {}) {
 const Filter = { kSuche: '', kArchiv: false, aKunde: '', aStatus: '', aVon: '', aBis: '', aArchiv: false };
 const STATUS_AUFTRAG = ['Angefragt', 'Bestätigt', 'Fotografiert', 'Geliefert', 'Abgeschlossen', 'Abgesagt'];
 const KUNDEN_TYPEN = ['Verein', 'Sparte', 'Firma', 'Einzelperson'];
+const KUNDEN_TYP_TEXT = { Verein: 'Verein', Sparte: 'Sparte eines Vereins', Firma: 'Unternehmen', Einzelperson: 'Natürliche Person' };
+const VORWAHLEN = ['+49', '+31', '+43', '+41', '+45', '+32', '+33', '+44', '+48', '+352'];
 const byId = (list, id) => list.find(x => x.id == id);
 
 /* ---------- Kunden ---------- */
 App.pages.kunden = async (view) => {
   const [kunden, kontakte, auftraege] = await Promise.all([api('kunden'), api('kontakte'), api('auftraege')]);
+  // Felder je Art (wie in Finom): Unternehmen, Verein und Sparte haben Firmenangaben, die natürliche Person Vor- und Nachname
+  const ORG = ['Verein', 'Sparte', 'Firma'], PERSON = ['Einzelperson'];
   const kundeFelder = (k) => [
-    { key: 'name', label: 'Name', required: true, full: true },
-    { key: 'typ', label: 'Typ', type: 'select', options: KUNDEN_TYPEN.map(t => [t, t]), def: 'Verein' },
-    { key: 'parent_id', label: 'Gehört zu (bei Sparten)', type: 'select',
-      options: [['', 'niemandem']].concat(kunden.filter(x => !x.parent_id && x.id !== k.id).map(x => [x.id, x.name])) },
-    { key: 'strasse', label: 'Straße und Hausnummer', full: true },
-    { key: 'plz', label: 'PLZ' },
-    { key: 'ort', label: 'Ort' },
-    { key: 'land', label: 'Land', def: 'Deutschland' },
-    { key: 'vertreten_durch', label: 'Vertreten durch (Vorstand, Geschäftsführung)' },
-    { key: 'email', label: 'E-Mail', type: 'email' },
-    { key: 'telefon', label: 'Telefon', type: 'tel' },
+    { key: 'typ', label: 'Art', type: 'radio', full: true, options: KUNDEN_TYPEN.map(t => [t, KUNDEN_TYP_TEXT[t]]), def: 'Verein' },
+    { key: 'parent_id', label: 'Gehört zu Verein', type: 'select', nur: ['Sparte'],
+      options: [['', 'bitte wählen']].concat(kunden.filter(x => !x.parent_id && x.id !== k.id).map(x => [x.id, x.name])) },
+    { key: 'land', label: 'Land', def: 'Deutschland', full: true },
+    { key: 'name', label: 'Name', nur: ORG, pflicht: true, full: true },
+    { key: 'vorname', label: 'Vorname', nur: PERSON, pflicht: true },
+    { key: 'nachname', label: 'Nachname', nur: PERSON, pflicht: true },
+    { key: 'ust_id', label: 'USt-ID', nur: ORG },
+    { key: 'steuernummer', label: 'Steuernummer' },
+    { key: 'vereinsregister', label: 'Vereinsregister (zum Beispiel VR 1234, Amtsgericht Aurich)', nur: ['Verein'], full: true },
+    { key: 'vertreten_durch', label: 'Vertreten durch (Vorstand, Geschäftsführung)', nur: ORG, full: true },
+    { key: 'strasse', label: 'Straße', pflicht: true },
+    { key: 'hausnummer', label: 'Nr.' },
+    { key: 'plz', label: 'Postleitzahl', pflicht: true },
+    { key: 'ort', label: 'Ort', pflicht: true },
+    { key: 'ansprechpartner', label: 'Name des Ansprechpartners' },
+    { key: 'email', label: 'E-Mail-Adresse', type: 'email', pflicht: true },
+    { key: 'vorwahl', label: 'Vorwahl', type: 'select', options: VORWAHLEN.map(x => [x, x]), def: '+49' },
+    { key: 'telefon', label: 'Telefonnummer', type: 'tel' },
     { key: 'website', label: 'Website oder Instagram' },
-    { key: 'geburtsdatum', label: 'Geburtsdatum (bei Einzelpersonen)', type: 'date' },
+    { key: 'geburtsdatum', label: 'Geburtsdatum', type: 'date', nur: PERSON },
+    { key: 'kundennummer', label: 'Kundennummer (leer: wird vergeben)' },
     { key: 'notizen', label: 'Notizen', type: 'textarea', full: true },
   ];
   const kundeExtra = '<p class="muted small">Anschrift, E-Mail, Telefon und Geburtsdatum füllen die digitalen Verträge automatisch aus.</p>';
+  // Telefon: Vorwahl getrennt wählen (+49 ...), gespeichert als eine Nummer
+  const kundeRec = (k) => {
+    const m = /^(\+\d{1,3})\s*(.*)$/.exec(k.telefon || '');
+    return { ...k, vorwahl: m ? m[1] : '+49', telefon: m ? m[2] : (k.telefon || '') };
+  };
+  const kundeOpts = {
+    extra: kundeExtra,
+    bind: (form) => {
+      const felder = kundeFelder({});
+      const zeigen = () => {
+        const typ = form.elements.typ.value;
+        for (const f of felder) {
+          const el = form.elements[f.key];
+          if (!el || !el.closest) continue;
+          const an = !f.nur || f.nur.includes(typ);
+          el.closest('.field').classList.toggle('hidden', !an);
+          el.required = an && !!f.pflicht;
+        }
+        form.querySelector('[for="f_name"]').textContent = { Verein: 'Vereinsname', Sparte: 'Name der Sparte', Firma: 'Firmenname' }[typ] || 'Name';
+        form.querySelector('[for="f_steuernummer"]').textContent = typ === 'Einzelperson' ? 'Steuerkennzeichen' : 'Steuernummer';
+      };
+      form.addEventListener('change', (ev) => { if (ev.target.name === 'typ') zeigen(); });
+      zeigen();
+    },
+    umwandeln: (d) => {
+      const { vorwahl, ...rest } = d;
+      const nr = (d.telefon || '').trim().replace(/^0+/, '');
+      rest.telefon = nr ? (nr.startsWith('+') ? nr : `${vorwahl} ${nr}`) : '';
+      if (d.typ === 'Einzelperson') rest.name = [d.vorname, d.nachname].filter(Boolean).join(' ');
+      else { rest.vorname = ''; rest.nachname = ''; }
+      if (d.typ !== 'Sparte') rest.parent_id = '';
+      return rest;
+    },
+  };
   const kontaktFelder = [
     { key: 'name', label: 'Name', required: true },
     { key: 'rolle', label: 'Rolle (zum Beispiel Trainer, Zahler)' },
@@ -165,10 +217,10 @@ App.pages.kunden = async (view) => {
       const ks = kontakte.filter(c => c.kunde_id === k.id);
       return `<div class="card${k.archiviert ? ' muted' : ''}">
         <div class="row-head"><button type="button" class="linkbtn" data-kunde="${k.id}"><b>${esc(k.name)}</b></button>
-          <span class="badge plain">${esc(k.typ)}</span>${k.archiviert ? '<span class="badge warn">archiviert</span>' : ''}
+          <span class="badge plain">${esc(KUNDEN_TYP_TEXT[k.typ] || k.typ)}</span>${k.kundennummer ? `<span class="muted small">${esc(k.kundennummer)}</span>` : ''}${k.archiviert ? '<span class="badge warn">archiviert</span>' : ''}
           <span class="muted small">${eltern ? 'gehört zu ' + esc(eltern.name) + ' · ' : ''}${n} ${n === 1 ? 'Auftrag' : 'Aufträge'}</span></div>
-        ${[k.strasse, [k.plz, k.ort].filter(Boolean).join(' '), k.email, k.telefon].some(Boolean)
-          ? `<p class="small muted">${[k.strasse, [k.plz, k.ort].filter(Boolean).join(' '), k.email, k.telefon].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
+        ${(() => { const t = [[k.strasse, k.hausnummer].filter(Boolean).join(' '), [k.plz, k.ort].filter(Boolean).join(' '), k.ansprechpartner, k.email, k.telefon].filter(Boolean);
+          return t.length ? `<p class="small muted">${t.map(esc).join(' · ')}</p>` : ''; })()}
         ${k.notizen ? `<p class="small pre">${esc(k.notizen)}</p>` : ''}
         <ul class="kontakte">${ks.map(c => `<li><button type="button" class="linkbtn" data-kontakt="${c.id}">${esc(c.name)}</button>
           <span class="muted small">${[c.rolle, c.telefon, c.email, c.instagram].filter(Boolean).map(esc).join(' · ')}</span></li>`).join('')}</ul>
@@ -176,12 +228,12 @@ App.pages.kunden = async (view) => {
     }).join('') : `<div class="card"><p class="muted">${kunden.length ? 'Kein Kunde passt zur Suche.' : 'Noch keine Kunden. Lege den ersten an.'}</p></div>`;
   };
   draw();
-  $('#kNeu').addEventListener('click', () => editRecord('kunden', 'Kunde anlegen', kundeFelder({}), {}, { extra: kundeExtra }));
+  $('#kNeu').addEventListener('click', () => editRecord('kunden', 'Kunde anlegen', kundeFelder({}), kundeRec({}), kundeOpts));
   $('#kSuche').addEventListener('input', (ev) => { Filter.kSuche = ev.target.value; draw(); });
   $('#kArchiv').addEventListener('change', (ev) => { Filter.kArchiv = ev.target.checked; draw(); });
   $('#kListe').addEventListener('click', (ev) => {
     const d = ev.target.closest('button')?.dataset || {};
-    if (d.kunde) { const k = byId(kunden, d.kunde); editRecord('kunden', 'Kunde bearbeiten', kundeFelder(k), k, { extra: kundeExtra }); }
+    if (d.kunde) { const k = byId(kunden, d.kunde); editRecord('kunden', 'Kunde bearbeiten', kundeFelder(k), kundeRec(k), kundeOpts); }
     if (d.kontakt) editRecord('kontakte', 'Kontakt bearbeiten', kontaktFelder, byId(kontakte, d.kontakt));
     if (d.kontaktNeu) editRecord('kontakte', 'Kontakt für ' + byId(kunden, d.kontaktNeu).name, kontaktFelder, {}, { fix: { kunde_id: Number(d.kontaktNeu) } });
   });

@@ -70,5 +70,21 @@ class KundenPakete(unittest.TestCase):
                          ("Anna Muster", "Hafenstraße 1", "26721", "Emden", "Deutschland", "04.05.2000", "anna@beispiel.example"))
 
 
+    def test_kunde_je_art(self):
+        p = self.neu("kunden", typ="Einzelperson", vorname="Mia", nachname="Model", strasse="Am Delft", hausnummer="3", plz="26721", ort="Emden",
+                     telefon="+49 170 1234567", email="mia@beispiel.example")
+        self.assertEqual(p["name"], "Mia Model")
+        self.assertRegex(p["kundennummer"], r"^K-\d{4}$")
+        f = self.neu("kunden", name="Firma X", typ="Firma", ust_id="DE123456789", kundennummer="K-9000")
+        self.assertEqual(self.neu("kunden", name="Firma Y", typ="Firma")["kundennummer"], "K-9001")   # nächste freie
+        for falsch in ({"ust_id": "123"}, {"plz": "123"}, {"telefon": "abc"}, {"kundennummer": "K-9000"}):
+            self.assertEqual(self.c.req("POST", "/api/kunden", {"name": "Z", "typ": "Firma", **falsch})[0], 400, falsch)
+        self.assertEqual(self.c.req("PUT", f"/api/kunden/{f['id']}", {"plz": "1234 AB", "land": "Niederlande"})[0], 200)   # PLZ nur in DE fünfstellig
+        v = {x["art"]: x for x in self.c.req("GET", "/api/vertragsvorlagen")[1]}
+        d = self.neu("vertragsdokumente", vorlage_id=v["Model-Release"]["id"], kunde_id=p["id"])
+        w = json.loads(d["werte"])["felder"]
+        self.assertEqual((w["Name, Vorname"], w["Straße + Hausnummer"], w["Kunde Telefon"]), ("Model, Mia", "Am Delft 3", "+49 170 1234567"))
+
+
 if __name__ == "__main__":
     unittest.main()
