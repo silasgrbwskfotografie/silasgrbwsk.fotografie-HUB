@@ -121,7 +121,7 @@ class Phase2(unittest.TestCase):
         ok = {"kunde_id": k, "paket_id": p, "datum": "2026-11-01"}
         for table, vals in (
             ("kunden", {"name": ""}),
-            ("kunden", {"name": "X", "typ": "Firma"}),
+            ("kunden", {"name": "X", "typ": "Konzern"}),
             ("kontakte", {"name": "Ohne Kunde"}),
             ("kontakte", {"name": "Falscher Kunde", "kunde_id": 999999}),
             ("auftraege", {**ok, "datum": "01.11.2026"}),

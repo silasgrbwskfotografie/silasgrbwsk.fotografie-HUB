@@ -118,7 +118,7 @@ function editRecord(table, title, fields, rec = {}, opts = {}) {
 /* Filter bleiben beim Neuzeichnen einer Seite erhalten */
 const Filter = { kSuche: '', kArchiv: false, aKunde: '', aStatus: '', aVon: '', aBis: '', aArchiv: false };
 const STATUS_AUFTRAG = ['Angefragt', 'Bestätigt', 'Fotografiert', 'Geliefert', 'Abgeschlossen', 'Abgesagt'];
-const KUNDEN_TYPEN = ['Verein', 'Sparte', 'Einzelperson'];
+const KUNDEN_TYPEN = ['Verein', 'Sparte', 'Firma', 'Einzelperson'];
 const byId = (list, id) => list.find(x => x.id == id);
 
 /* ---------- Kunden ---------- */
@@ -129,8 +129,18 @@ App.pages.kunden = async (view) => {
     { key: 'typ', label: 'Typ', type: 'select', options: KUNDEN_TYPEN.map(t => [t, t]), def: 'Verein' },
     { key: 'parent_id', label: 'Gehört zu (bei Sparten)', type: 'select',
       options: [['', 'niemandem']].concat(kunden.filter(x => !x.parent_id && x.id !== k.id).map(x => [x.id, x.name])) },
+    { key: 'strasse', label: 'Straße und Hausnummer', full: true },
+    { key: 'plz', label: 'PLZ' },
+    { key: 'ort', label: 'Ort' },
+    { key: 'land', label: 'Land', def: 'Deutschland' },
+    { key: 'vertreten_durch', label: 'Vertreten durch (Vorstand, Geschäftsführung)' },
+    { key: 'email', label: 'E-Mail', type: 'email' },
+    { key: 'telefon', label: 'Telefon', type: 'tel' },
+    { key: 'website', label: 'Website oder Instagram' },
+    { key: 'geburtsdatum', label: 'Geburtsdatum (bei Einzelpersonen)', type: 'date' },
     { key: 'notizen', label: 'Notizen', type: 'textarea', full: true },
   ];
+  const kundeExtra = '<p class="muted small">Anschrift, E-Mail, Telefon und Geburtsdatum füllen die digitalen Verträge automatisch aus.</p>';
   const kontaktFelder = [
     { key: 'name', label: 'Name', required: true },
     { key: 'rolle', label: 'Rolle (zum Beispiel Trainer, Zahler)' },
@@ -157,6 +167,8 @@ App.pages.kunden = async (view) => {
         <div class="row-head"><button type="button" class="linkbtn" data-kunde="${k.id}"><b>${esc(k.name)}</b></button>
           <span class="badge plain">${esc(k.typ)}</span>${k.archiviert ? '<span class="badge warn">archiviert</span>' : ''}
           <span class="muted small">${eltern ? 'gehört zu ' + esc(eltern.name) + ' · ' : ''}${n} ${n === 1 ? 'Auftrag' : 'Aufträge'}</span></div>
+        ${[k.strasse, [k.plz, k.ort].filter(Boolean).join(' '), k.email, k.telefon].some(Boolean)
+          ? `<p class="small muted">${[k.strasse, [k.plz, k.ort].filter(Boolean).join(' '), k.email, k.telefon].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
         ${k.notizen ? `<p class="small pre">${esc(k.notizen)}</p>` : ''}
         <ul class="kontakte">${ks.map(c => `<li><button type="button" class="linkbtn" data-kontakt="${c.id}">${esc(c.name)}</button>
           <span class="muted small">${[c.rolle, c.telefon, c.email, c.instagram].filter(Boolean).map(esc).join(' · ')}</span></li>`).join('')}</ul>
@@ -164,12 +176,12 @@ App.pages.kunden = async (view) => {
     }).join('') : `<div class="card"><p class="muted">${kunden.length ? 'Kein Kunde passt zur Suche.' : 'Noch keine Kunden. Lege den ersten an.'}</p></div>`;
   };
   draw();
-  $('#kNeu').addEventListener('click', () => editRecord('kunden', 'Kunde anlegen', kundeFelder({})));
+  $('#kNeu').addEventListener('click', () => editRecord('kunden', 'Kunde anlegen', kundeFelder({}), {}, { extra: kundeExtra }));
   $('#kSuche').addEventListener('input', (ev) => { Filter.kSuche = ev.target.value; draw(); });
   $('#kArchiv').addEventListener('change', (ev) => { Filter.kArchiv = ev.target.checked; draw(); });
   $('#kListe').addEventListener('click', (ev) => {
     const d = ev.target.closest('button')?.dataset || {};
-    if (d.kunde) { const k = byId(kunden, d.kunde); editRecord('kunden', 'Kunde bearbeiten', kundeFelder(k), k); }
+    if (d.kunde) { const k = byId(kunden, d.kunde); editRecord('kunden', 'Kunde bearbeiten', kundeFelder(k), k, { extra: kundeExtra }); }
     if (d.kontakt) editRecord('kontakte', 'Kontakt bearbeiten', kontaktFelder, byId(kontakte, d.kontakt));
     if (d.kontaktNeu) editRecord('kontakte', 'Kontakt für ' + byId(kunden, d.kontaktNeu).name, kontaktFelder, {}, { fix: { kunde_id: Number(d.kontaktNeu) } });
   });
@@ -182,8 +194,8 @@ function auftragDialog(a, d, opts = {}) {
   const felder = [
     { key: 'kunde_id', label: 'Kunde', type: 'select', required: true,
       options: [['', 'bitte wählen']].concat(d.kunden.filter(k => !k.archiviert || k.id === a.kunde_id).map(k => [k.id, k.name])) },
-    { key: 'paket_id', label: 'Paket', type: 'select', required: true,
-      options: [['', 'bitte wählen']].concat(d.pakete.filter(p => p.aktiv || p.id === a.paket_id).map(p => [p.id, `${p.name} (${euro(p.grundpreis_cent)})`])) },
+    { key: 'paket_id', label: 'Paket', type: 'select',
+      options: [['', 'Eigene Angabe (ohne Paket)']].concat(d.pakete.filter(p => p.aktiv || p.id === a.paket_id).map(p => [p.id, `${p.name} (${euro(p.grundpreis_cent)})`])) },
     { key: 'datum', label: 'Datum', type: 'date', required: true },
     { key: 'uhrzeit', label: 'Uhrzeit', type: 'time' },
     { key: 'begegnung', label: 'Begegnung oder Anlass', full: true },
@@ -194,6 +206,7 @@ function auftragDialog(a, d, opts = {}) {
     { key: 'status', label: 'Status', type: 'select', options: STATUS_AUFTRAG.map(x => [x, x]), def: 'Angefragt' },
     { key: 'betrag_manuell', label: 'Betrag von Hand festlegen', type: 'check' },
     { key: 'betrag_cent', label: 'Betrag in Euro', type: 'euro' },
+    { key: 'leistung', label: 'Leistung (bei eigener Angabe, steht auch auf der Rechnung)', type: 'textarea', full: true },
     { key: 'notizen', label: 'Notizen', type: 'textarea', full: true },
   ];
   // Preis im Formular: rechnet der Server (eine Stelle für die Preislogik), gespeichert wird dabei nichts
@@ -201,9 +214,21 @@ function auftragDialog(a, d, opts = {}) {
     const box = $('#preisBox', form);
     const el = form.elements;
     let timer;
+    const leistungFeld = el.leistung.closest('.field');
     const rechnen = async () => {
+      const eigen = !el.paket_id.value;   // ohne Paket: Betrag und Leistung kommen von Hand
+      if (eigen) el.betrag_manuell.checked = true;
+      el.betrag_manuell.disabled = eigen;
       el.betrag_cent.disabled = !el.betrag_manuell.checked;
-      if (!el.paket_id.value) { box.textContent = 'Wähle ein Paket, dann erscheint hier der Preis.'; return; }
+      leistungFeld.classList.toggle('hidden', !eigen && !el.leistung.value);
+      el.leistung.required = eigen;
+      if (eigen) {
+        try {
+          const p = await api('auftraege/vorschau', 'POST', { id: a.id, paket_id: null, spieler: el.spieler.value, km: el.km.value });
+          box.textContent = 'Eigene Angabe: Betrag und Leistung selbst eintragen.' + (p.anfahrt_cent ? ` Anfahrt laut Einstellungen wären ${euro(p.anfahrt_cent)}.` : '');
+        } catch (e) { box.textContent = e.message; }
+        return;
+      }
       try {
         const p = await api('auftraege/vorschau', 'POST', { id: a.id, paket_id: el.paket_id.value, spieler: el.spieler.value, km: el.km.value });
         const teile = ['Paket ' + euro(p.grundpreis_cent)];
@@ -244,7 +269,7 @@ App.pages.auftraege = async (view) => {
         <td class="k-datum nowrap">${ampelPunkt(a)}${datum(a.datum)}${a.uhrzeit ? ` <span class="muted small">${esc(a.uhrzeit)} Uhr</span>` : ''}</td>
         <td class="k-titel"><a class="linkbtn" href="#/auftrag/${a.id}"><b>${esc(a.begegnung || 'ohne Titel')}</b></a>
           ${a.ort || a.sportart ? `<br><span class="muted small">${[a.sportart, a.ort].filter(Boolean).map(esc).join(' · ')}</span>` : ''}</td>
-        <td class="k-kunde">${esc(byId(kunden, a.kunde_id)?.name || '')}</td><td class="k-paket">${esc(byId(pakete, a.paket_id)?.name || '')}</td>
+        <td class="k-kunde">${esc(byId(kunden, a.kunde_id)?.name || '')}</td><td class="k-paket">${esc(byId(pakete, a.paket_id)?.name || 'Eigene Angabe')}</td>
         <td class="k-status"><select class="input sm" data-status="${a.id}" aria-label="Status ändern">${STATUS_AUFTRAG.map(x => `<option${x === a.status ? ' selected' : ''}>${x}</option>`).join('')}</select></td>
         <td class="k-betrag num">${euro(a.betrag_cent)}${a.betrag_manuell ? ' <span class="muted small">von Hand</span>' : ''}</td></tr>`).join('')
       + `</tbody></table><p class="muted small">${liste.length} ${liste.length === 1 ? 'Auftrag' : 'Aufträge'}, Summe ohne abgesagte: <b>${euro(summe)}</b></p>`;
@@ -291,17 +316,18 @@ App.pages.auftrag = async (view, id) => {
       ${a.archiviert ? '<span class="badge warn">archiviert</span>' : ''}</div>
     <div class="grid g2">
       <div class="card"><h2>Auftrag</h2><table class="tbl"><tbody>
-        ${zeile('Kunde', esc(kunde.name))}${zeile('Paket', esc(byId(pakete, a.paket_id)?.name))}
+        ${zeile('Kunde', esc(kunde.name))}${zeile('Paket', a.paket_id ? esc(byId(pakete, a.paket_id)?.name) : 'Eigene Angabe')}${zeile('Leistung', esc(a.leistung))}
         ${zeile('Datum', datum(a.datum) + (a.uhrzeit ? ', ' + esc(a.uhrzeit) + ' Uhr' : ''))}${zeile('Ort', esc(a.ort))}${zeile('Sportart', esc(a.sportart))}
         ${zeile('Spieler', a.spieler)}${zeile('Kilometer', a.km ? a.km + ' km einfache Strecke' : '')}
         ${zeile('Lieferfrist', datum(a.lieferfrist) + ' ' + ampelText(a))}</tbody></table>
         ${a.notizen ? `<p class="small pre">${esc(a.notizen)}</p>` : ''}</div>
       <div class="card"><h2>Preis</h2><table class="tbl"><tbody>
-        <tr><td>Paket</td><td class="num">${euro(a.grundpreis_cent)}</td></tr>
+        ${a.paket_id ? `<tr><td>Paket</td><td class="num">${euro(a.grundpreis_cent)}</td></tr>` : ''}
         ${zusatzN ? `<tr><td>${zusatzN} Zusatzspieler zu je ${euro(a.zusatz_je_spieler_cent)}</td><td class="num">${euro(a.zusatzspieler_cent)}</td></tr>` : ''}
         ${a.anfahrt_cent ? `<tr><td>Anfahrt: ${kmN} km zu je ${euro(a.anfahrt_cent_je_km)} (${a.anfahrt_frei_km} km frei)</td><td class="num">${euro(a.anfahrt_cent)}</td></tr>` : ''}
         <tr><td><b>Betrag</b></td><td class="num"><b>${euro(a.betrag_cent)}</b></td></tr></tbody></table>
-        ${a.betrag_manuell ? `<p class="muted small">Von Hand festgelegt. Berechnet wären ${euro(berechnet)}.</p>` : ''}</div>
+        ${a.betrag_manuell && a.paket_id ? `<p class="muted small">Von Hand festgelegt. Berechnet wären ${euro(berechnet)}.</p>` : ''}
+        ${a.paket_id ? '' : '<p class="muted small">Eigene Angabe ohne Paket, Betrag von Hand.</p>'}</div>
       <div class="card"><h2>Ansprechpersonen</h2>${ks.length ? `<ul class="kontakte">${ks.map(c => `<li><b>${esc(c.name)}</b>
         <span class="muted small">${esc(c.rolle || '')}</span><br>${[c.telefon && `<a href="tel:${esc(c.telefon)}">${esc(c.telefon)}</a>`,
           c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`, esc(c.instagram || '')].filter(Boolean).join(' · ')}</li>`).join('')}</ul>`
@@ -561,6 +587,7 @@ App.pages.einstellungen = async (view) => {
   const [pakete, s, sich] = await Promise.all([api('pakete'), api('einstellungen'), api('sicherungen')]);
   const paketFelder = [
     { key: 'name', label: 'Name', required: true, full: true },
+    { key: 'sportart', label: 'Sportart (füllt den Auftrag aus)' },
     { key: 'grundpreis_cent', label: 'Grundpreis in Euro', type: 'euro', required: true },
     { key: 'sort', label: 'Reihenfolge', type: 'number' },
     { key: 'inkl_spieler', label: 'Spieler inklusive (0 = ohne Staffel)', type: 'number' },

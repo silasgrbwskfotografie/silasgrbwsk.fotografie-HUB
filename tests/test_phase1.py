@@ -102,7 +102,7 @@ class Phase1(unittest.TestCase):
         with server.db() as conn:
             self.assertEqual(conn.execute("SELECT grundpreis_cent FROM pakete WHERE name='Basic'").fetchone()[0], 3300)
             self.assertEqual(server.get_setting(conn, "anfahrt_frei_km"), "12")
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM pakete").fetchone()[0], 4)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM pakete").fetchone()[0], 4 + len(server.PREISLISTE_2026))
             conn.execute("UPDATE pakete SET grundpreis_cent=3000 WHERE name='Basic'")
             server.set_setting(conn, "anfahrt_frei_km", "10")
 

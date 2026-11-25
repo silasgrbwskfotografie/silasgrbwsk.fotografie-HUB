@@ -56,7 +56,7 @@ import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.15"
+VERSION = "0.16"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -88,7 +88,7 @@ DB_PATH = DATA / "studio.db"
 STATUS_AUFTRAG = ("Angefragt", "Bestätigt", "Fotografiert", "Geliefert", "Abgeschlossen", "Abgesagt")
 STATUS_ZAHLUNG = ("Offen", "Bezahlt", "Erlassen")
 ZAHLARTEN = ("Bar", "Überweisung", "PayPal")
-KUNDEN_TYPEN = ("Verein", "Sparte", "Einzelperson")
+KUNDEN_TYPEN = ("Verein", "Sparte", "Firma", "Einzelperson")
 LINK_TYPEN = ("Picdrop", "pCloud", "Sonstiges")
 VERTRAG_ARTEN = ("Saisonvertrag", "Einwilligungs- und Nutzungsvereinbarung", "Sponsoring", "Model-Release", "TFP-Vertrag",
                  "Property-Release", "Datenschutzinformation", "Shootingvertrag", "Firmenshooting", "Einwilligung Mitarbeitende",
@@ -100,6 +100,16 @@ TABLES = {
         "name": "TEXT NOT NULL",
         "typ": "TEXT DEFAULT 'Verein'",                  # KUNDEN_TYPEN
         "parent_id": "INTEGER REFERENCES kunden(id)",    # Sparte gehört zu Verein
+        # Anschrift und Kontakt des Kunden selbst, füllt die Felder der digitalen Verträge
+        "strasse": "TEXT",                               # Straße und Hausnummer
+        "plz": "TEXT",
+        "ort": "TEXT",
+        "land": "TEXT",
+        "email": "TEXT",
+        "telefon": "TEXT",
+        "website": "TEXT",
+        "geburtsdatum": "TEXT",                          # nur bei Einzelpersonen (Model-Release, Shootingvertrag)
+        "vertreten_durch": "TEXT",                       # Vorstand oder Geschäftsführung bei Vereinen und Firmen
         "notizen": "TEXT",
         "archiviert": "INTEGER DEFAULT 0",
         "erstellt_am": "TEXT",
@@ -119,6 +129,7 @@ TABLES = {
     },
     "pakete": {                                          # Preisvorlage
         "name": "TEXT NOT NULL",
+        "sportart": "TEXT",                              # füllt die Sportart im Auftrag, wenn sie leer ist
         "grundpreis_cent": "INTEGER NOT NULL DEFAULT 0",
         "inkl_spieler": "INTEGER DEFAULT 0",             # 0 = keine Spielerstaffel
         "zusatzspieler_cent": "INTEGER DEFAULT 0",
@@ -149,6 +160,7 @@ TABLES = {
         "betrag_cent": "INTEGER DEFAULT 0",
         "betrag_manuell": "INTEGER DEFAULT 0",           # 1 = Betrag von Hand überschrieben
         "lieferfrist": "TEXT",
+        "leistung": "TEXT",                              # eigene Angabe, wenn kein Paket gewählt ist (auch Text für Finom)
         "notizen": "TEXT",
         "archiviert": "INTEGER DEFAULT 0",
         "erstellt_am": "TEXT",
@@ -444,11 +456,30 @@ DEFAULT_SETTINGS = {
 TEXT_SETTINGS = ("fotograf_name", "fotograf_firma", "fotograf_strasse", "fotograf_plz_ort", "fotograf_email", "fotograf_telefon", "fotograf_weblink")
 
 # Startpakete (Seed), Preise in Cent. Finom-Leistungstext bleibt leer, bis Silas ihn einträgt.
-SEED_PAKETE = (
+SEED_PAKETE = (   # Stand der Planung; Basic, Pro und Spielershooting blendet die Preisliste 2026 danach aus
     {"name": "Basic", "grundpreis_cent": 3000, "inkl_spieler": 0, "zusatzspieler_cent": 0, "sort": 1},
     {"name": "Pro", "grundpreis_cent": 4500, "inkl_spieler": 0, "zusatzspieler_cent": 0, "sort": 2},
     {"name": "Spielershooting", "grundpreis_cent": 6000, "inkl_spieler": 25, "zusatzspieler_cent": 90, "sort": 3},
-    {"name": "Saisonspiel HSG Emden", "grundpreis_cent": 3500, "inkl_spieler": 0, "zusatzspieler_cent": 0, "sort": 4},
+    {"name": "Saisonspiel HSG Emden", "grundpreis_cent": 3500, "inkl_spieler": 0, "zusatzspieler_cent": 0, "sort": 99},
+)
+# Pakete aus der Preisliste (silasgrbwskfotografie.de, Seite Preise, Stand November 2026). Werden einmal übernommen,
+# danach gelten die Angaben in den Einstellungen. Die alten Pakete Basic, Pro und Spielershooting werden dabei nur ausgeblendet.
+_NUTZUNG = "Nutzungsrecht: Social Media, Vereinswebsite & Spieler"
+_GALERIE = "Lieferung als Online-Galerie innerhalb von 5 Tagen"
+PREISLISTE_2026 = (
+    ("Fußball", "Basic", 3000, ["Halbzeit oder festgelegter Zeitraum (ca. 45 Min. vor Ort)", "Auswahl an Bildern, bearbeitet", _GALERIE, _NUTZUNG]),
+    ("Fußball", "Pro", 5000, ["Komplettes Spiel (ca. 90 bis 120 Min. vor Ort)", "Auswahl an Bildern, bearbeitet", _GALERIE, _NUTZUNG]),
+    ("Fußball", "Spielershooting", 7000, ["Shooting an 1 Location", "Pro Spieler ein Bild in 2 Varianten (Greenscreen und weißer Hintergrund)",
+                                          "Teambild", "Nutzungsrecht: Social Media, Vereinswebsite, Spieler & DFB.net Spielerplus"]),
+    ("Handball", "Basic", 3000, ["Eine Halbzeit (ca. 45 Min. in der Halle)", "Auswahl an Bildern, bearbeitet", _GALERIE, _NUTZUNG]),
+    ("Handball", "Pro", 4500, ["Komplettes Spiel inkl. Warm-up (ca. 90 Min. in der Halle)", "Sprungwürfe, Paraden & Jubel, fürs Hallenlicht optimiert",
+                               _GALERIE, _NUTZUNG]),
+    ("Handball", "Spielershooting", 7000, ["Shooting in eurer Halle", "Pro Spieler ein Porträt in 2 Varianten", "Teambild", _NUTZUNG]),
+    ("American Football", "Quarter", 4000, ["Zwei Quarter oder ca. 60 Min. vor Ort", "Auswahl an Bildern, bearbeitet", _GALERIE, _NUTZUNG]),
+    ("American Football", "Gameday", 9000, ["Komplettes Spiel vom Warm-up bis zur Ehrenrunde (ca. 3 Std.)", "Big Plays, Sideline-Momente & Jubel",
+                                            _GALERIE, _NUTZUNG]),
+    ("American Football", "Media Day", 12000, ["Porträts in Uniform für den ganzen Roster", "Pro Spieler ein Bild in 2 Varianten",
+                                               "Teambild & Unit-Fotos (Offense, Defense, Special Teams)", _NUTZUNG]),
 )
 
 # Standard-Aufgaben je Paket (Liste aus der Planung), mit Tagen relativ zum Auftrag
@@ -538,6 +569,20 @@ def seed(conn):
                              "VALUES (?, ?, ?, ?, '', 1, ?)",
                              (p["name"], p["grundpreis_cent"], p["inkl_spieler"], p["zusatzspieler_cent"], p["sort"]))
         conn.execute("INSERT INTO settings (key, value) VALUES ('seed_pakete', ?)", (now_iso(),))
+    if not conn.execute("SELECT 1 FROM settings WHERE key='seed_preisliste_2026'").fetchone():
+        for i, (sport, name, cent, leistungen) in enumerate(PREISLISTE_2026, 1):
+            voll = f"{sport} {name}"
+            if conn.execute("SELECT 1 FROM pakete WHERE name=?", (voll,)).fetchone():
+                continue
+            pid = conn.execute("INSERT INTO pakete (name, sportart, grundpreis_cent, inkl_spieler, zusatzspieler_cent, finom_text, aktiv, sort) "
+                               "VALUES (?, ?, ?, 0, 0, ?, 1, ?)",
+                               (voll, sport, cent, f"Sportfotografie {voll}: " + ", ".join(leistungen), 10 + i)).lastrowid   # hinter den vorhandenen
+            if conn.execute("SELECT 1 FROM settings WHERE key='seed_aufgaben'").fetchone():   # sonst legt der Aufgaben-Start sie gleich an
+                for j, (titel, tage) in enumerate(SEED_AUFGABEN, 1):
+                    conn.execute("INSERT INTO aufgaben_vorlagen (paket_id, titel, tage_offset, prioritaet, sort) VALUES (?, ?, ?, 'Mittel', ?)",
+                                 (pid, titel, tage, j))
+        conn.execute("UPDATE pakete SET aktiv=0 WHERE name IN ('Basic', 'Pro', 'Spielershooting')")   # ersetzt, nur ausgeblendet
+        conn.execute("INSERT INTO settings (key, value) VALUES ('seed_preisliste_2026', ?)", (now_iso(),))
     # Vertragsvorlagen aus vorlagen/*.txt: jede Datei wird genau einmal übernommen, danach gilt die Fassung im Tool
     dateien = sorted(VORLAGEN_DIR.glob("*.txt"))
     r = conn.execute("SELECT value FROM settings WHERE key='seed_vertragsvorlagen_dateien'").fetchone()
@@ -996,6 +1041,15 @@ def check_row(conn, table, row):
     if table == "kunden":
         if row.get("typ") not in KUNDEN_TYPEN:
             raise BadRequest("Unbekannter Kundentyp.")
+        if row.get("email") and not re.fullmatch(r"[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+", row["email"]):
+            raise BadRequest("Bitte eine gültige E-Mail-Adresse eingeben.")
+        if row.get("geburtsdatum"):
+            try:
+                date.fromisoformat(row["geburtsdatum"])
+            except ValueError:
+                raise BadRequest("Bitte ein gültiges Geburtsdatum eingeben.")
+        if row.get("website") and not re.fullmatch(r"(https?://)?[^\s<>\"']+\.[^\s<>\"']+", row["website"]):
+            raise BadRequest("Bitte eine gültige Webadresse eingeben.")
         if row.get("parent_id"):
             parent = conn.execute("SELECT parent_id FROM kunden WHERE id=?", (row["parent_id"],)).fetchone()
             # nur eine Ebene (Sparte gehört zu Verein), damit kein Kreis entstehen kann
@@ -1006,8 +1060,10 @@ def check_row(conn, table, row):
     if table == "kontakte" and not row.get("kunde_id"):
         raise BadRequest("Der Kontakt braucht einen Kunden.")
     if table == "auftraege":
-        if not row.get("kunde_id") or not row.get("paket_id"):
-            raise BadRequest("Bitte Kunde und Paket wählen.")
+        if not row.get("kunde_id"):
+            raise BadRequest("Bitte einen Kunden wählen.")
+        if not row.get("paket_id") and not (row.get("leistung") or "").strip():
+            raise BadRequest("Bitte ein Paket wählen oder die Leistung selbst beschreiben.")
         try:
             date.fromisoformat(row.get("datum") or "")
         except ValueError:
@@ -1253,7 +1309,9 @@ def ueberschneidungen(conn, beginn, ende, ausser=None):
 def aufgaben_aus_vorlagen(conn, a):
     """Beim Anlegen eines Auftrags: die Aufgaben-Vorlagen seines Pakets als Aufgaben anlegen."""
     d = date.fromisoformat(a["datum"])
-    for v in conn.execute("SELECT * FROM aufgaben_vorlagen WHERE paket_id=? ORDER BY sort, id", (a["paket_id"],)).fetchall():
+    vorlagen = conn.execute("SELECT * FROM aufgaben_vorlagen WHERE paket_id=? ORDER BY sort, id", (a["paket_id"],)).fetchall() if a.get("paket_id") else \
+        [{"titel": t, "tage_offset": n, "prioritaet": "Mittel", "sort": i} for i, (t, n) in enumerate(SEED_AUFGABEN, 1)]   # eigene Angabe: Standardliste
+    for v in vorlagen:
         conn.execute("INSERT INTO aufgaben (titel, faellig, prioritaet, status, kunde_id, auftrag_id, sort, erstellt_am, geaendert_am) "
                      "VALUES (?, ?, ?, 'Offen', ?, ?, ?, ?, ?)",
                      (v["titel"], (d + timedelta(days=v["tage_offset"] or 0)).isoformat(), v["prioritaet"] or "Mittel",
@@ -1458,7 +1516,7 @@ def umsatz(conn, jahr):
 def leistungstext(a, paket, z, anzahlung_cent):
     """Kopierfertiger Text für die Rechnung in Finom. Mit von Hand festgelegtem Betrag ohne Aufschlüsselung,
     weil die Einzelposten dann nicht zur Summe passen."""
-    titel = (paket["finom_text"] if paket else "") or (paket["name"] if paket else "") or "Fotografie"
+    titel = (paket["finom_text"] if paket else "") or (paket["name"] if paket else "") or (a["leistung"] or "").strip() or "Fotografie"
     kopf = ", ".join(x for x in (a["begegnung"], datum_text(a["datum"])) if x)
     zeile = f"{titel}: {kopf}" if kopf else titel
     if z["art"] == "Anzahlung":
@@ -1517,7 +1575,9 @@ def auftrag_preise(conn, row, old):
     """Preisfelder eines Auftrags. Die Preise werden beim Anlegen festgeschrieben: spätere Änderungen an Kilometern
     oder Spielern rechnen mit den alten Preisen, nur ein Paketwechsel holt die aktuellen Preise des neuen Pakets."""
     out = {}
-    if not old or old["paket_id"] != row["paket_id"]:
+    if not row.get("paket_id"):   # eigene Angabe: kein Paketpreis, der Betrag kommt von Hand
+        out.update(grundpreis_cent=0, inkl_spieler=0, zusatz_je_spieler_cent=0)
+    elif not old or old["paket_id"] != row["paket_id"]:
         p = conn.execute("SELECT * FROM pakete WHERE id=?", (row["paket_id"],)).fetchone()
         if not p:
             raise BadRequest("Dieses Paket gibt es nicht.")
@@ -1529,8 +1589,9 @@ def auftrag_preise(conn, row, old):
     f = {**row, **out}
     zusatz, anfahrt, summe = preis(f["grundpreis_cent"] or 0, f["inkl_spieler"] or 0, f["zusatz_je_spieler_cent"] or 0,
                                    f.get("spieler") or 0, f.get("km") or 0, f["anfahrt_frei_km"] or 0, f["anfahrt_cent_je_km"] or 0)
-    out.update(zusatzspieler_cent=zusatz, anfahrt_cent=anfahrt, berechnet_cent=summe,
-               betrag_cent=(row.get("betrag_cent") or 0) if row.get("betrag_manuell") else summe)
+    manuell = row.get("betrag_manuell") or not row.get("paket_id")
+    out.update(zusatzspieler_cent=zusatz, anfahrt_cent=anfahrt, berechnet_cent=summe, betrag_manuell=1 if manuell else 0,
+               betrag_cent=(row.get("betrag_cent") or 0) if manuell else summe)
     return out
 
 
@@ -2096,13 +2157,19 @@ def auto_werte(conn, kunde_id, kontakt_id, auftrag_id, person_id=None):
     out = {"Fotograf Name": g("fotograf_name"), "Fotograf Firma": g("fotograf_firma"), "Fotograf Straße": g("fotograf_strasse"),
            "Fotograf PLZ Ort": g("fotograf_plz_ort"), "Fotograf E-Mail": g("fotograf_email"), "Fotograf Telefon": g("fotograf_telefon"),
            "Fotograf Weblink": g("fotograf_weblink"), "Heute": datum_text(heute())}
-    k = conn.execute("SELECT name FROM kunden WHERE id=?", (kunde_id,)).fetchone()
-    if k:
-        out["Kunde"] = k["name"]
+    k = conn.execute("SELECT * FROM kunden WHERE id=?", (kunde_id,)).fetchone()
     c = conn.execute("SELECT * FROM kontakte WHERE id=?", (kontakt_id,)).fetchone() if kontakt_id else \
         conn.execute("SELECT * FROM kontakte WHERE kunde_id=? AND IFNULL(anonymisiert, 0)=0 ORDER BY id LIMIT 1", (kunde_id,)).fetchone()
     if c:
         out.update({"Ansprechpartner": c["name"] or "", "Kunde E-Mail": c["email"] or "", "Kunde Telefon": c["telefon"] or ""})
+    if k:   # Anschrift und Kontakt des Kunden; eigene Mail und Telefon des Kunden gehen vor die der Ansprechperson
+        out["Kunde"] = k["name"]
+        out.update({x: y for x, y in {"Straße + Hausnummer": k["strasse"], "PLZ": k["plz"], "Wohnort": k["ort"], "Sitz": k["ort"],
+                                       "PLZ Ort": " ".join(z for z in (k["plz"], k["ort"]) if z), "Land": k["land"], "Weblink": k["website"],
+                                       "Kunde E-Mail": k["email"], "Kunde Telefon": k["telefon"], "Geburtsdatum": datum_text(k["geburtsdatum"]),
+                                       "Vertreten durch": k["vertreten_durch"]}.items() if y})
+        if k["typ"] == "Einzelperson":
+            out["Name, Vorname"] = k["name"]
     a = conn.execute("SELECT * FROM auftraege WHERE id=?", (auftrag_id,)).fetchone() if auftrag_id else None
     if a:
         out.update({"Datum": datum_text(a["datum"]), "Ort": a["ort"] or "", "Uhrzeit": a["uhrzeit"] or "",
@@ -2377,6 +2444,10 @@ def speichern(conn, table, data, old, user, fest=None):
         if row.get("art") == "storniert" and (not old or old["art"] != "storniert") and not (grund or str(data.get("grund") or "").strip()):
             raise BadRequest("Eine Fahrt wird nicht gelöscht, sondern storniert. Bitte einen Grund angeben, er steht im Änderungsverlauf.")
     if table == "auftraege":
+        if row.get("paket_id") and not (row.get("sportart") or "").strip():
+            p = conn.execute("SELECT sportart FROM pakete WHERE id=?", (row["paket_id"],)).fetchone()
+            if p and p["sportart"]:
+                vals["sportart"] = row["sportart"] = p["sportart"]
         pr = auftrag_preise(conn, row, old)
         pr.pop("berechnet_cent")
         vals.update(pr)
@@ -3314,8 +3385,6 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and p == ["auftraege", "vorschau"]:   # Preis für das Formular, speichert nichts
             data = self.read_json()
             vals = clean_values("auftraege", data)
-            if not vals.get("paket_id"):
-                raise BadRequest("Bitte ein Paket wählen.")
             with db() as conn:
                 old = conn.execute("SELECT * FROM auftraege WHERE id=?", (vals_id(data),)).fetchone()
                 row = {**(row_dict(old) if old else {}), **vals}

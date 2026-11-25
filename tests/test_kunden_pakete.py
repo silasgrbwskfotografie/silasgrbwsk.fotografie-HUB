@@ -1,0 +1,74 @@
+"""Tests: Kundendaten füllen die Verträge, Auftrag ohne Paket (eigene Angabe), Pakete aus der Preisliste 2026.
+Aufruf im Projektordner:  python -m unittest discover -s tests -v
+"""
+import json
+import threading
+import unittest
+
+from test_phase1 import Client, server
+
+
+class KundenPakete(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = server.make_server("127.0.0.1", 0)
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        with server.db() as conn:
+            server.set_setting(conn, "twofa_pflicht", "0")
+        cls.c = Client(cls.port)
+        assert cls.c.login()[0] == 200
+
+    @classmethod
+    def tearDownClass(cls):
+        with server.db() as conn:
+            server.set_setting(conn, "twofa_pflicht", "1")
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+
+    def neu(self, table, **v):
+        st, r, _ = self.c.req("POST", f"/api/{table}", v)
+        self.assertEqual(st, 201, r)
+        return r
+
+    def test_preisliste_2026(self):
+        p = {x["name"]: x for x in self.c.req("GET", "/api/pakete")[1]}
+        self.assertEqual({k: (p[k]["grundpreis_cent"], p[k]["sportart"]) for k in ("Fußball Pro", "Handball Pro", "American Football Media Day")},
+                         {"Fußball Pro": (5000, "Fußball"), "Handball Pro": (4500, "Handball"), "American Football Media Day": (12000, "American Football")})
+        self.assertEqual(sum(1 for x in p.values() if x["sportart"]), 9)
+        self.assertEqual((p["Basic"]["aktiv"], p["Spielershooting"]["aktiv"], p["Saisonspiel HSG Emden"]["aktiv"]), (0, 0, 1))   # nur ausgeblendet
+        self.assertIn("DFB.net", p["Fußball Spielershooting"]["finom_text"])
+        n = self.c.req("GET", "/api/aufgaben_vorlagen")[1]
+        self.assertTrue(any(v["paket_id"] == p["Fußball Pro"]["id"] for v in n))
+        # Sportart kommt aus dem Paket, wenn sie leer ist
+        k = self.neu("kunden", name="FC Test", typ="Verein")
+        a = self.neu("auftraege", kunde_id=k["id"], paket_id=p["Handball Pro"]["id"], datum="2027-02-01")
+        self.assertEqual((a["sportart"], a["betrag_cent"]), ("Handball", 4500))
+
+    def test_auftrag_ohne_paket(self):
+        k = self.neu("kunden", name="Firma Event", typ="Firma")
+        self.assertEqual(self.c.req("POST", "/api/auftraege", {"kunde_id": k["id"], "datum": "2027-03-01"})[0], 400)   # weder Paket noch Leistung
+        a = self.neu("auftraege", kunde_id=k["id"], datum="2027-03-01", leistung="Firmenfeier, 3 Stunden Begleitung", betrag_cent=25000, km=40)
+        self.assertEqual((a["paket_id"], a["betrag_manuell"], a["betrag_cent"], a["grundpreis_cent"]), (None, 1, 25000, 0))
+        self.assertEqual(self.c.req("POST", "/api/auftraege/vorschau", {"paket_id": None, "km": 40})[1]["anfahrt_cent"], 900)
+        aufg = [x for x in self.c.req("GET", "/api/aufgaben")[1] if x["auftrag_id"] == a["id"]]
+        self.assertEqual(len(aufg), len(server.SEED_AUFGABEN))   # Standardliste ohne Paket
+        z = next(x for x in self.c.req("GET", "/api/zahlungen")[1] if x["auftrag_id"] == a["id"])
+        self.c.req("PUT", f"/api/zahlungen/{z['id']}", {"status": "Bezahlt", "zahldatum": "2027-03-05"})
+        r = next(x for x in self.c.req("GET", "/api/abrechnen")[1] if x["auftrag_id"] == a["id"])
+        self.assertIn("Firmenfeier, 3 Stunden Begleitung", r["text"])
+
+    def test_kundendaten_fuellen_vertrag(self):
+        k = self.neu("kunden", name="Anna Muster", typ="Einzelperson", strasse="Hafenstraße 1", plz="26721", ort="Emden", land="Deutschland",
+                     email="anna@beispiel.example", telefon="0491 1", geburtsdatum="2000-05-04", website="instagram.com/anna")
+        self.assertEqual(self.c.req("POST", "/api/kunden", {"name": "x", "email": "kaputt"})[0], 400)
+        self.assertEqual(self.c.req("POST", "/api/kunden", {"name": "x", "geburtsdatum": "04.05.2000"})[0], 400)
+        v = {x["art"]: x for x in self.c.req("GET", "/api/vertragsvorlagen")[1]}
+        d = self.neu("vertragsdokumente", vorlage_id=v["Shootingvertrag"]["id"], kunde_id=k["id"])
+        w = json.loads(d["werte"])["felder"]
+        self.assertEqual((w["Name, Vorname"], w["Straße + Hausnummer"], w["PLZ"], w["Wohnort"], w["Land"], w["Geburtsdatum"], w["Kunde E-Mail"]),
+                         ("Anna Muster", "Hafenstraße 1", "26721", "Emden", "Deutschland", "04.05.2000", "anna@beispiel.example"))
+
+
+if __name__ == "__main__":
+    unittest.main()

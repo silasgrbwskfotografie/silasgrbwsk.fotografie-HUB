@@ -85,6 +85,14 @@ legt die angehakten als Entwurf an, vorausgefüllt aus Auftrag, Kunde und Person
 - Notizen als Kacheln (Menü Organisation).
 - Passwörter mit scrypt 2^15, ältere Hashes werden beim nächsten Login erneuert.
 
+## Kunden, Pakete, eigene Angabe (Version 0.16)
+
+- Kunden haben Anschrift, E-Mail, Telefon, Website, Geburtsdatum (Einzelpersonen) und "Vertreten durch". Diese Angaben füllen die
+  digitalen Verträge (Straße, PLZ, Ort, Land, Geburtsdatum, E-Mail, Telefon, Weblink). Neuer Kundentyp Firma.
+- Pakete aus der Preisliste der Webseite (Fußball, Handball, American Football, je drei), mit Sportart und Leistungstext für Finom.
+  Die alten Pakete Basic, Pro und Spielershooting sind nur ausgeblendet. Die Extras der Preisliste sind (noch) nicht im Tool.
+- Auftrag mit "Eigene Angabe (ohne Paket)": Leistung und Betrag von Hand, Aufgaben aus der Standardliste.
+
 ## Sicherung
 
 Solange der Server läuft, entsteht jede Nacht eine Kopie der Datenbank unter `data/backups/studio-JJJJ-MM-TT.db`.
