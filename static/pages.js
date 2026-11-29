@@ -72,6 +72,16 @@ function editRecord(table, title, fields, rec = {}, opts = {}) {
     </span><span class="btn-row"><button type="button" class="btn" data-act="close">Abbrechen</button>
       <button class="btn primary">Speichern</button></span></div></form>`;
   const form = $('form', dlg);
+  // Leeres Pflichtfeld oder falsches Format: Feld ins Bild holen und nennen (auf dem iPad bleibt die Browser-Blase sonst oft unsichtbar)
+  form.addEventListener('invalid', (ev) => {
+    if (form._invalidGemeldet) return;
+    form._invalidGemeldet = true;
+    setTimeout(() => { form._invalidGemeldet = false; }, 50);
+    const el = ev.target;
+    el.scrollIntoView({ block: 'center' });
+    const label = el.closest('.field')?.querySelector('label, .lbl')?.textContent.trim() || 'Feld';
+    toast(`${label}: ${el.validationMessage || 'bitte ausfüllen'}`);
+  }, true);
   const fertig = (msg, was, r) => { dlg.close(); toast(msg); (opts.danach || router)(was, r); };
   const url = table + (rec.id ? '/' + rec.id : '');
   form.addEventListener('submit', async (ev) => {

@@ -35,6 +35,8 @@ function datum(iso) {
 }
 function toast(msg) {
   const t = $('#toast');
+  // Ein offenes Fenster (dialog) liegt über allem: die Meldung muss hinein, sonst ist sie unsichtbar
+  (document.querySelector('dialog[open]') || document.body).appendChild(t);
   t.textContent = msg;
   t.classList.remove('hidden');
   clearTimeout(toast._t);
