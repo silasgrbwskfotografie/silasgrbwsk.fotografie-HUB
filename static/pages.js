@@ -2290,7 +2290,19 @@ function unterschriftsfeld(canvas) {
 /* Unterschriftsmodus fürs Tablet: Vollbild, der Kunde füllt offene Felder aus und unterschreibt */
 App.pages.unterschreiben = async (view, id) => {
   const d = await api('vertragsdokumente/' + Number(id));
-  if (d.status !== 'Entwurf') { location.hash = '#/vertrag/' + d.id; return; }
+  const zurueck = App.vorher && !App.vorher.startsWith('#/unterschreiben') ? App.vorher : `#/vertrag/${d.id}/ansehen`;
+  if (d.status !== 'Entwurf') {
+    if (!App.me.nur_vertrag) { location.hash = '#/vertrag/' + d.id; return; }
+    document.body.classList.add('kiosk');   // schon unterschrieben, Gerät noch gesperrt (zum Beispiel nach Neuladen)
+    view.innerHTML = `<div class="card kiosk-danke"><h1>Vielen Dank!</h1><p>Der Vertrag ist unterschrieben.</p>
+      <button type="button" class="btn" id="k_frei">Gerät entsperren</button></div>`;
+    $('#k_frei').addEventListener('click', () => tabletEntsperren(`#/vertrag/${d.id}/ansehen`));
+    return;
+  }
+  if (App.me.nur_vertrag !== d.id) {   // Gerät sperren, bevor es der Kunde bekommt: der Server erlaubt dann nur noch diesen Vertrag
+    await api(`vertragsdokumente/${d.id}/tablet`, 'POST', {});
+    App.me = (await api('me')).user;
+  }
   document.body.classList.add('kiosk');
   const werte = JSON.parse(d.werte || '{}');
   const bloecke = vParse(vMitKonditionen(d.text, d.konditionen));
@@ -2310,10 +2322,9 @@ App.pages.unterschreiben = async (view, id) => {
       <p class="muted small">Die Unterschrift wird mit Zeitpunkt und Gerät gespeichert. Danach lässt sich der Vertrag nicht mehr ändern.</p></div>`;
   vFelderKoppeln($('#vDok'));
   // Abbrechen: zurück zur Seite davor (Liste, Ansicht oder Editor), sonst zur Ansicht des Vertrags; nichts wird gespeichert
-  const zurueck = App.vorher && !App.vorher.startsWith('#/unterschreiben') ? App.vorher : `#/vertrag/${d.id}/ansehen`;
   $('#k_ab').addEventListener('click', () => {
     if ($$('.v-sig[data-rolle]').some(el => !pads[el.dataset.rolle].leer()) && !confirm('Abbrechen? Die Unterschrift wird nicht gespeichert.')) return;
-    location.hash = zurueck;
+    tabletEntsperren(zurueck);
   });
   $$('.v-sig[data-rolle]').forEach(el => { pads[el.dataset.rolle] = unterschriftsfeld($('canvas', el)); });
   $('#vDok').addEventListener('click', (ev) => { const r = ev.target.closest('[data-padweg]')?.dataset.padweg; if (r) pads[r].loeschen(); });
@@ -2330,7 +2341,8 @@ App.pages.unterschreiben = async (view, id) => {
     try {
       await api(`vertragsdokumente/${d.id}/abschluss`, 'POST', { werte: vWerte($('#vDok')), unterschriften, ort: $('#k_ort').value.trim() });
       view.innerHTML = `<div class="card kiosk-danke"><h1>Vielen Dank!</h1><p>Der Vertrag ist unterschrieben.</p>
-        <a class="btn" href="#/vertrag/${d.id}/ansehen">Fertig</a></div>`;
+        <p class="muted small">Bitte das Tablet zurückgeben.</p><button type="button" class="btn" id="k_frei">Fertig</button></div>`;
+      $('#k_frei').addEventListener('click', () => tabletEntsperren(`#/vertrag/${d.id}/ansehen`));
     } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = 'Verbindlich unterschreiben'; }
   });
 };
@@ -2756,7 +2768,10 @@ async function rechnungSenden(vor = {}) {
       .map((abs, i, alle) => i && alle[i - 1].trimEnd().endsWith(',') ? abs.charAt(0).toLowerCase() + abs.slice(1) : abs)   // nach "Moin zusammen," klein weiter
       .join('\n\n').replace(/\{(\w+)\}/g, (m, x) => x in w ? w[x] : m);
     if (!vonHand) el('rs_text').value = text;
-    if (!el('rs_betreff').dataset.vonHand) el('rs_betreff').value = 'Deine Rechnung' + (a?.begegnung ? ': ' + a.begegnung : '');
+    if (!el('rs_betreff').dataset.vonHand) {
+      const auftragText = a ? [a.begegnung || 'Auftrag', a.datum ? 'am ' + datum(a.datum) : '', a.ort ? 'in ' + a.ort : ''].filter(Boolean).join(' ') : '';
+      el('rs_betreff').value = 'Rechnung' + (auftragText ? ': ' + auftragText : '');
+    }
   };
   const kundeGewaehlt = () => {
     const k = kunde();
@@ -2819,3 +2834,31 @@ App.pages.fehler = async (view) => {
     try { await api('fehler', 'DELETE'); toast('Liste geleert'); router(); } catch (e) { toast(e.message); }
   });
 };
+
+
+/* Tablet entsperren: nur mit dem Code aus der Authenticator-App (ohne Zwei-Faktor: Passwort). Der Server zählt Fehlversuche wie beim Login. */
+function tabletEntsperren(ziel) {
+  const dlg = $('#modal');
+  const mitApp = App.me.twofa;
+  dlg.innerHTML = `<form class="modal-box"><h2>Gerät entsperren</h2>
+    <p class="muted small">Nur für den Fotografen. ${mitApp ? 'Code aus deiner Authenticator-App (oder ein Wiederherstellungscode).' : 'Dein Passwort.'}</p>
+    <input type="text" autocomplete="username" value="${esc(App.me.username)}" hidden>
+    <div class="field"><label for="te_code">${mitApp ? 'Code' : 'Passwort'}</label>
+      <input class="input" id="te_code" ${mitApp ? 'inputmode="numeric" autocomplete="one-time-code" maxlength="20"' : 'type="password" autocomplete="current-password"'} required></div>
+    <div class="modal-foot"><span></span><span class="btn-row"><button type="button" class="btn" id="teZu">Zurück zum Vertrag</button>
+      <button class="btn primary">Entsperren</button></span></div></form>`;
+  $('#teZu').addEventListener('click', () => dlg.close());
+  $('form', dlg).addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      await api('tablet/entsperren', 'POST', { code: $('#te_code').value.trim() });
+      App.me = (await api('me')).user;
+      dlg.close();
+      document.body.classList.remove('kiosk');
+      toast('Gerät entsperrt');
+      location.hash = ziel;
+    } catch (e) { toast(e.message); $('#te_code').select(); }
+  });
+  dlg.showModal();
+  $('#te_code').focus();
+}

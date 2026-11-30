@@ -147,6 +147,8 @@ async function router() {
   if (page !== 'unterschreiben') document.body.classList.remove('kiosk');
   // Zwei-Faktor ist Pflicht, aber noch nicht eingerichtet: nur die Seite Sicherheit
   if (App.me.must_2fa && page !== 'sicherheit') { location.hash = '#/sicherheit'; return; }
+  // Tablet-Modus: der Server lässt nur diesen einen Vertrag zu, die Oberfläche bleibt auf seiner Seite
+  if (App.me.nur_vertrag && !(page === 'unterschreiben' && Number(rest[0]) === App.me.nur_vertrag)) { location.hash = '#/unterschreiben/' + App.me.nur_vertrag; return; }
   document.body.classList.remove('nav-open');
   $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.page === navPage));
   $$('#tabbar [data-tab]').forEach(a => a.classList.toggle('active', a.dataset.tab === navPage));

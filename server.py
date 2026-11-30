@@ -58,7 +58,7 @@ import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.26"
+VERSION = "0.27"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -547,6 +547,8 @@ def init_db():
                      "locked_until REAL, created_at TEXT, last_login TEXT)")
         conn.execute("CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER REFERENCES users(id), "
                      "expires REAL, created_at TEXT, ip TEXT, user_agent TEXT)")
+        if "nur_vertrag" not in {r["name"] for r in conn.execute("PRAGMA table_info(sessions)")}:
+            conn.execute("ALTER TABLE sessions ADD COLUMN nur_vertrag INTEGER")   # Tablet-Modus: Sitzung nur für diesen Vertrag
         conn.execute("CREATE TABLE IF NOT EXISTS user_2fa (user_id INTEGER PRIMARY KEY REFERENCES users(id), secret TEXT, "
                      "enabled INTEGER DEFAULT 0, pending_secret TEXT, pending_expires REAL, last_step INTEGER DEFAULT 0, "
                      "recovery TEXT, enabled_at TEXT)")
@@ -1706,6 +1708,18 @@ def daily_backup(neu=False):
 # ---------------------------------------------------------------------------
 SERVER_ERRORS = deque(maxlen=100)
 SERVER_ERRORS_LOCK = threading.Lock()
+
+
+def tablet_erlaubt(method, p, vid):
+    """Tablet-Modus: erlaubt sind nur die Seite selbst, ihre Dateien, Lesen und Unterschreiben dieses Vertrags,
+    die hinterlegte Unterschrift des Fotografen und das Entsperren."""
+    if method == "GET" and (not p or p[0] == "static"):
+        return True
+    a = p[1:] if p and p[0] == "api" else None
+    if a is None:
+        return False
+    return (method == "GET" and a in (["me"], ["unterschrift"], ["vertragsdokumente", str(vid)])) or \
+        (method == "POST" and a in (["vertragsdokumente", str(vid), "abschluss"], ["tablet", "entsperren"]))
 
 
 def record_error(e, methode="", pfad="", konto="", quelle="Anfrage"):
@@ -3160,12 +3174,12 @@ class Handler(BaseHTTPRequestHandler):
         tok = self.session_token()
         if tok:
             with db() as conn:
-                r = conn.execute("SELECT u.id, u.username, u.display_name, u.active, s.expires FROM sessions s "
+                r = conn.execute("SELECT u.id, u.username, u.display_name, u.active, s.expires, s.nur_vertrag FROM sessions s "
                                  "JOIN users u ON u.id = s.user_id WHERE s.token_hash=?", (token_hash(tok),)).fetchone()
                 if r and r["expires"] > time.time() and r["active"]:
                     on = twofa_enabled(conn, r["id"])
                     self._user = {"id": r["id"], "username": r["username"], "display_name": r["display_name"] or r["username"],
-                                  "twofa": on, "must_2fa": not on and twofa_required(conn)}
+                                  "twofa": on, "must_2fa": not on and twofa_required(conn), "nur_vertrag": r["nur_vertrag"]}
                 elif r:
                     conn.execute("DELETE FROM sessions WHERE token_hash=?", (token_hash(tok),))
         return self._user
@@ -3261,6 +3275,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.redirect("/login")
         if method != "GET" and self.headers.get(CSRF_HEADER) != "1":
             return self.send_json({"error": "Ungültige Anfrage"}, 403)
+        if user["nur_vertrag"] and not tablet_erlaubt(method, p, user["nur_vertrag"]):
+            if head == "api":
+                return self.send_json({"error": "Das Tablet ist für einen Vertrag gesperrt. Zum Entsperren den Code eingeben.",
+                                       "tablet": user["nur_vertrag"]}, 403)
+            return self.redirect("/")
 
         if method == "GET" and not p:
             return self.send_file(STATIC / "index.html")
@@ -3411,6 +3430,26 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and p == ["badge"]:
             with db() as conn:
                 return self.send_json({"badge": badge_zahl(conn)})
+        if p == ["tablet", "entsperren"] and method == "POST":   # mit 2FA-Code (sonst Passwort); Fehlversuche zählen wie beim Login
+            ip = self.client_ip()
+            gesperrt = f"Zu viele Fehlversuche. Bitte in {ACCOUNT_LOCK_MINUTES} Minuten erneut versuchen."
+            if ip_blocked(ip):
+                return self.send_json({"error": gesperrt}, 429)
+            code = str(self.read_json().get("code") or "")[:200]
+            with db() as conn:
+                u = conn.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
+                if account_locked(u, ""):
+                    return self.send_json({"error": gesperrt}, 429)
+                ok = twofa_check(conn, u["id"], code[:40]) if twofa_enabled(conn, u["id"]) else check_pw(code, u["pw_hash"])
+                if not ok:
+                    ip_failed(ip)
+                    locked = account_failed(conn, u, u["username"])
+                    audit(conn, user, "Tablet entsperren fehlgeschlagen", "users", u["id"], u["username"], {"ip": ip})
+                    return self.send_json({"error": gesperrt if locked else "Der Code stimmt nicht."}, 429 if locked else 400)   # nicht 401: das hieße „abgemeldet“
+                account_ok(conn, u["id"])
+                conn.execute("UPDATE sessions SET nur_vertrag=NULL WHERE token_hash=?", (token_hash(self.session_token()),))
+                audit(conn, user, "Tablet-Modus beendet", "vertragsdokumente", user["nur_vertrag"], "")
+            return self.send_json({"ok": True})
         if p == ["fehler"] and method in ("GET", "DELETE"):   # Fehler-Übersicht
             with SERVER_ERRORS_LOCK:
                 if method == "DELETE":
@@ -3485,7 +3524,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(euer(conn, int(jahr) if re.fullmatch(r"20[0-9]{2}", jahr) else int(heute()[:4])))
         if head == "sperren":
             return self.api_sperren(method, p[1:], user)
-        if head == "vertragsdokumente" and len(p) == 3 and re.fullmatch(r"[0-9]{1,9}", p[1]) and p[2] in ("abschluss", "senden", "pruefen", "auto", "pdf"):
+        if head == "vertragsdokumente" and len(p) == 3 and re.fullmatch(r"[0-9]{1,9}", p[1]) and p[2] in ("abschluss", "senden", "pruefen", "auto", "pdf", "tablet"):
             return self.api_vertrag(method, int(p[1]), p[2], user)
         if head == "planung" and len(p) in (2, 3) and re.fullmatch(r"[0-9]{1,9}", p[1]):
             return self.api_planung(method, int(p[1]), p[2] if len(p) == 3 else "", user)
@@ -3661,6 +3700,12 @@ class Handler(BaseHTTPRequestHandler):
             d = conn.execute("SELECT * FROM vertragsdokumente WHERE id=?", (did,)).fetchone()
             if not d:
                 return self.send_json({"error": "Diesen Vertrag gibt es nicht."}, 404)
+            if was == "tablet" and method == "POST":   # dieses Gerät auf den Vertrag sperren, bevor der Kunde es bekommt
+                if d["status"] != "Entwurf":
+                    raise BadRequest("Dieser Vertrag ist schon unterschrieben.")
+                conn.execute("UPDATE sessions SET nur_vertrag=? WHERE token_hash=?", (did, token_hash(self.session_token())))
+                audit(conn, user, "Tablet-Modus gestartet", "vertragsdokumente", did, d["titel"])
+                return self.send_json({"ok": True, "nur_vertrag": did})
             if was == "pdf" and method == "GET":   # Entwurf zum Ausdrucken: leere Felder und Unterschriften als Linie, ohne Prüfsumme
                 if d["status"] != "Entwurf":
                     raise BadRequest("Der unterschriebene Vertrag liegt als PDF unter Verträge.")
