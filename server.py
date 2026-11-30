@@ -56,7 +56,7 @@ import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.24"
+VERSION = "0.25"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -473,6 +473,7 @@ TEXT_SETTINGS = ("fotograf_name", "fotograf_firma", "fotograf_strasse", "fotogra
                  "fotograf_instagram", "signatur_gruss", "signatur_rolle")
 
 # Startpakete (Seed), Preise in Cent. Finom-Leistungstext bleibt leer, bis Silas ihn einträgt.
+VORLAGE_RECHNUNG = "Rechnung per Mail"   # Nachrichtenvorlage für den Dialog "Rechnung senden"
 SEED_PAKETE = (   # Stand der Planung; Basic, Pro und Spielershooting blendet die Preisliste 2026 danach aus
     {"name": "Basic", "grundpreis_cent": 3000, "inkl_spieler": 0, "zusatzspieler_cent": 0, "sort": 1},
     {"name": "Pro", "grundpreis_cent": 4500, "inkl_spieler": 0, "zusatzspieler_cent": 0, "sort": 2},
@@ -641,6 +642,18 @@ def seed(conn):
                          "Hallo {name},\n\ndie Bilder vom Spiel {spiel} am {datum} sind online:\n{link}\n\n"
                          "Der Link ist bis {ablauf} gültig.\n\nViele Grüße"))
         conn.execute("INSERT INTO settings (key, value) VALUES ('seed_vorlagen', ?)", (now_iso(),))
+    if not conn.execute("SELECT 1 FROM settings WHERE key='seed_vorlage_rechnung'").fetchone():
+        # Standardtext für "Rechnung senden"; Zeilen mit leerem Platzhalter (z. B. ohne Galerie-Link) lässt der Dialog weg
+        if not conn.execute("SELECT 1 FROM vorlagen WHERE name=?", (VORLAGE_RECHNUNG,)).fetchone():
+            conn.execute("INSERT INTO vorlagen (name, text, sort) VALUES (?, ?, 0)", (VORLAGE_RECHNUNG,
+                         "Moin zusammen,\n\n"
+                         "die Bilder vom Spiel {anlass} am {datum} sind fertig.\nIhr findet alle Fotos hier:\n{galerie}\n"
+                         "Schaut euch in Ruhe um und ladet euch eure Lieblingsbilder herunter. Gebt den Link gern an die Mannschaft weiter, "
+                         "damit sich jeder Spieler seine Bilder holen kann.\n\n"
+                         "Die Rechnung findet ihr hier:\n{rechnung}\n\n"
+                         "Wenn ihr Bilder auf Instagram oder ähnlichen Seiten postet, freue ich mich sehr über eine Markierung @silasgrbwsk.fotografie.\n\n"
+                         "Viel Spaß mit den Bildern!"))
+        conn.execute("INSERT INTO settings (key, value) VALUES ('seed_vorlage_rechnung', ?)", (now_iso(),))
 
 
 def row_dict(r):

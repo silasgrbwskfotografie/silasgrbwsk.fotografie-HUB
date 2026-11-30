@@ -234,7 +234,8 @@ App.pages.kunden = async (view) => {
         ${k.notizen ? `<p class="small pre">${esc(k.notizen)}</p>` : ''}
         <ul class="kontakte">${ks.map(c => `<li><button type="button" class="linkbtn" data-kontakt="${c.id}">${esc(c.name)}</button>
           <span class="muted small">${[c.rolle, c.telefon, c.email, c.instagram].filter(Boolean).map(esc).join(' · ')}</span></li>`).join('')}</ul>
-        <button type="button" class="btn sm" data-kontakt-neu="${k.id}">Kontakt hinzufügen</button></div>`;
+        <div class="btn-row"><button type="button" class="btn sm" data-kontakt-neu="${k.id}">Kontakt hinzufügen</button>
+          <button type="button" class="btn sm" data-rechnung="${k.id}">Rechnung senden</button></div></div>`;
     }).join('') : `<div class="card"><p class="muted">${kunden.length ? 'Kein Kunde passt zur Suche.' : 'Noch keine Kunden. Lege den ersten an.'}</p></div>`;
   };
   draw();
@@ -245,6 +246,7 @@ App.pages.kunden = async (view) => {
     const d = ev.target.closest('button')?.dataset || {};
     if (d.kunde) { const k = byId(kunden, d.kunde); editRecord('kunden', 'Kunde bearbeiten', kundeFelder(k), kundeRec(k), kundeOpts); }
     if (d.kontakt) editRecord('kontakte', 'Kontakt bearbeiten', kontaktFelder, byId(kontakte, d.kontakt));
+    if (d.rechnung) rechnungSenden({ kunde_id: Number(d.rechnung) });
     if (d.kontaktNeu) editRecord('kontakte', 'Kontakt für ' + byId(kunden, d.kontaktNeu).name, kontaktFelder, {}, { fix: { kunde_id: Number(d.kontaktNeu) } });
   });
 };
@@ -371,7 +373,7 @@ App.pages.auftrag = async (view, id) => {
   const ks = kontakte.filter(c => c.kunde_id === a.kunde_id);
   view.innerHTML = head(a.begegnung || 'Auftrag ohne Titel', `${datum(a.datum)}${a.uhrzeit ? ', ' + a.uhrzeit + ' Uhr' : ''} · ${kunde.name || ''}`)
     + `<div class="toolbar"><a class="btn" href="#/auftraege">Zur Liste</a>
-      <button class="btn primary" id="aEdit">Bearbeiten</button><button class="btn" id="aDup">Duplizieren</button>
+      <button class="btn primary" id="aEdit">Bearbeiten</button><button class="btn" id="aDup">Duplizieren</button><button class="btn" id="aRechnung">Rechnung senden</button>
       <select class="input" id="aStat" aria-label="Status ändern">${STATUS_AUFTRAG.map(x => `<option${x === a.status ? ' selected' : ''}>${x}</option>`).join('')}</select>
       ${a.archiviert ? '<span class="badge warn">archiviert</span>' : ''}</div>
     <div class="grid g2">
@@ -402,6 +404,7 @@ App.pages.auftrag = async (view, id) => {
   const d = { auftraege, kunden, pakete };
   aufgabenBinden($('#tListe'), aufgaben, kunden, auftraege);
   $('#tNeu').addEventListener('click', () => aufgabeDialog({ auftrag_id: a.id, kunde_id: a.kunde_id }, kunden, auftraege));
+  $('#aRechnung').addEventListener('click', () => rechnungSenden({ kunde_id: a.kunde_id, auftrag_id: a.id }));
   $('#aEdit').addEventListener('click', () => auftragDialog(a, d, { danach: (was) => { if (was === 'del') location.hash = '#/auftraege'; else router(); } }));
   // Kopie ohne Datum, Status und Betrag: die Preise kommen neu aus dem Paket
   $('#aDup').addEventListener('click', () => auftragDialog(
@@ -1227,7 +1230,7 @@ App.pages.mail = async (view, ...args) => {
   const q = info.quota;
   const mb = n => n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.round(n / 1048576) + ' MB';
   view.innerHTML = `<div class="page-head pf-head"><h1>Mail<small>${esc(info.adresse)}</small></h1>
-      <div class="btn-row"><button class="btn primary" id="pfNeu">Neue Mail</button><button class="btn" id="pfVert">Verteiler</button>
+      <div class="btn-row"><button class="btn primary" id="pfNeu">Neue Mail</button><button class="btn" id="pfRechnung">Rechnung senden</button><button class="btn" id="pfVert">Verteiler</button>
         <a class="btn" href="${pre}/f/${pfEnc(st.folder)}">Aktualisieren</a></div></div>
     <div class="pf-layout"><nav class="pf-folders" aria-label="Ordner">${boxen}${folders.map(f => `<a href="${pre}/f/${pfEnc(f.name)}"
       class="${f.name === st.folder ? 'active' : ''}${f.depth ? ' sub d' + Math.min(4, f.depth) : ''}">
@@ -1240,6 +1243,7 @@ App.pages.mail = async (view, ...args) => {
   const ctx = { kid, info, konten: info.konten, folders };
   $('#pfNeu').addEventListener('click', () => pfCompose(ctx, {}));
   $('#pfVert').addEventListener('click', () => pfVerteiler());
+  $('#pfRechnung').addEventListener('click', () => rechnungSenden());
   $('#pfOrdnerNeu').addEventListener('click', () => pfOrdnerDialog(ctx, null));
   const main = $('#pfMain');
   if (args[1] === 'm' && args[3]) return pfShow(main, ctx, decodeURIComponent(args[2]), args[3]);
@@ -2701,3 +2705,97 @@ App.pages.notizen = async (view) => {
     if (id) editRecord('notizen', 'Notiz bearbeiten', felder, byId(notizen, id), { bind: groesser });
   });
 };
+
+/* ---------- Rechnung per Mail: Finom-Link, Standardtext, auf Wunsch Galerie-Link; Versand über das Postfach (Signatur, Gesendet) ---------- */
+const VORLAGE_RECHNUNG = 'Rechnung per Mail';
+async function rechnungSenden(vor = {}) {
+  const [konten, kunden, kontakte, auftraege, links, vorlagen] = await Promise.all([api('postfach/konten'), api('kunden'), api('kontakte'), api('auftraege'),
+    api('lieferlinks'), api('vorlagen')]);
+  const bereit = konten.filter(k => k.bereit);
+  if (!bereit.length) return toast('Bitte zuerst unter Einstellungen ein Mailkonto mit Passwort einrichten.');
+  const dlg = $('#modal');
+  const vorlage = vorlagen.find(v => v.name === VORLAGE_RECHNUNG) || vorlagen[0];
+  dlg.innerHTML = `<form class="modal-box" id="rsForm"><h2>Rechnung senden</h2>
+    <div class="form-grid">
+      <div class="field"><label for="rs_konto">Absender</label><select class="input" id="rs_konto">${bereit.map(k => `<option value="${k.id}">${esc(k.adresse)}</option>`).join('')}</select></div>
+      <div class="field"><label for="rs_kunde">Kunde</label><select class="input" id="rs_kunde" required><option value="">bitte wählen</option>
+        ${kunden.filter(k => !k.archiviert || k.id === vor.kunde_id).map(k => `<option value="${k.id}"${k.id === vor.kunde_id ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="rs_auftrag">Auftrag (optional)</label><select class="input" id="rs_auftrag"></select></div>
+      <div class="field"><label for="rs_an">An</label><input class="input" id="rs_an" type="email" multiple required placeholder="name@beispiel.de"></div>
+      <div class="field full"><label for="rs_finom">Link zur Rechnung (Finom)</label><input class="input" id="rs_finom" type="url" required placeholder="https://..."></div>
+      <div class="field full"><label class="check"><input type="checkbox" id="rs_galerie_an"> Link zu den Bildern hinzufügen</label></div>
+      <div class="field full hidden" id="rs_galerie_feld"><label for="rs_galerie">Link zu den Bildern</label><select class="input" id="rs_galerie_wahl"></select>
+        <input class="input" id="rs_galerie" type="url" placeholder="https://... (oder oben einen Galerie-Link wählen)"></div>
+      ${vorlagen.length > 1 ? `<div class="field"><label for="rs_vorlage">Textvorlage</label><select class="input" id="rs_vorlage">${vorlagen.map(v =>
+        `<option value="${v.id}"${v.id === vorlage?.id ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>` : ''}
+      <div class="field full"><label for="rs_betreff">Betreff</label><input class="input" id="rs_betreff" maxlength="250" required></div>
+      <div class="field full"><label for="rs_text">Text</label><textarea class="input" id="rs_text" rows="10" required></textarea>
+        <small class="muted">Der Text füllt sich aus der Vorlage "${esc(VORLAGE_RECHNUNG)}" (änderbar unter Bildauslieferung, Vorlagen). Deine Signatur kommt automatisch dazu.</small></div>
+    </div>
+    <div class="modal-foot"><span></span><span class="btn-row"><button type="button" class="btn" id="rsZu">Abbrechen</button><button class="btn primary" id="rsSend">Senden</button></span></div></form>`;
+  const el = id => $('#' + id, dlg);
+  let vonHand = false;   // hat Silas den Text selbst geändert, wird er nicht mehr überschrieben
+  const kunde = () => byId(kunden, el('rs_kunde').value);
+  const auftrag = () => byId(auftraege, el('rs_auftrag').value);
+  const anrede = (k) => {
+    if (!k) return '';
+    const c = kontakte.find(x => x.kunde_id === k.id && !x.anonymisiert);
+    return k.typ === 'Einzelperson' ? (k.vorname || k.name) : (k.ansprechpartner || c?.name || k.name);
+  };
+  const fuellen = () => {
+    const k = kunde(), a = auftrag();
+    const v = byId(vorlagen, el('rs_vorlage')?.value) || vorlage;
+    const galerie = el('rs_galerie_an').checked ? el('rs_galerie').value.trim() : '';
+    const w = { name: anrede(k), rechnung: el('rs_finom').value.trim(), anlass: a?.begegnung || '', datum: a ? datum(a.datum) : '', galerie,
+      spiel: a?.begegnung || '', link: galerie };
+    // Ohne Galerie-Link fällt der ganze Absatz mit {galerie} weg, sonst nur Zeilen mit leerem Platzhalter (zum Beispiel ohne Auftrag)
+    const leer = z => (z.match(/\{(\w+)\}/g) || []).some(m => m.slice(1, -1) in w && !w[m.slice(1, -1)]);
+    const text = (v?.text || 'Hallo {name},\n\ndeine Rechnung findest du hier:\n{rechnung}').replace(/\r\n/g, '\n').split(/\n\s*\n/)
+      .filter(abs => galerie || !abs.includes('{galerie}'))
+      .map(abs => abs.split('\n').filter(z => !leer(z)).join('\n')).filter(abs => abs.trim())
+      .map((abs, i, alle) => i && alle[i - 1].trimEnd().endsWith(',') ? abs.charAt(0).toLowerCase() + abs.slice(1) : abs)   // nach "Moin zusammen," klein weiter
+      .join('\n\n').replace(/\{(\w+)\}/g, (m, x) => x in w ? w[x] : m);
+    if (!vonHand) el('rs_text').value = text;
+    if (!el('rs_betreff').dataset.vonHand) el('rs_betreff').value = 'Deine Rechnung' + (a?.begegnung ? ': ' + a.begegnung : '');
+  };
+  const kundeGewaehlt = () => {
+    const k = kunde();
+    const eigene = auftraege.filter(a => k && a.kunde_id === k.id).sort((x, y) => (y.datum || '').localeCompare(x.datum || ''));
+    el('rs_auftrag').innerHTML = '<option value="">ohne</option>' + eigene.map(a => `<option value="${a.id}"${a.id === vor.auftrag_id ? ' selected' : ''}>${datum(a.datum)} ${esc(a.begegnung || '')}</option>`).join('');
+    const c = kontakte.find(x => k && x.kunde_id === k.id && x.email && !x.anonymisiert);
+    el('rs_an').value = k ? (k.email || c?.email || '') : '';
+    auftragGewaehlt();
+  };
+  const auftragGewaehlt = () => {
+    const k = kunde(), a = auftrag();
+    const ids = a ? [a.id] : auftraege.filter(x => k && x.kunde_id === k.id).map(x => x.id);
+    const passend = links.filter(l => ids.includes(l.auftrag_id));
+    el('rs_galerie_wahl').innerHTML = `<option value="">${passend.length ? 'Galerie-Link wählen' : 'kein Galerie-Link zum Auftrag hinterlegt'}</option>`
+      + passend.map(l => `<option value="${esc(l.url)}">${esc(l.typ)}: ${esc(l.url)}</option>`).join('');
+    if (passend.length === 1 && !el('rs_galerie').value) el('rs_galerie').value = passend[0].url;
+    fuellen();
+  };
+  el('rs_kunde').addEventListener('change', kundeGewaehlt);
+  el('rs_auftrag').addEventListener('change', auftragGewaehlt);
+  el('rs_galerie_wahl').addEventListener('change', (ev) => { if (ev.target.value) el('rs_galerie').value = ev.target.value; fuellen(); });
+  el('rs_galerie_an').addEventListener('change', (ev) => { el('rs_galerie_feld').classList.toggle('hidden', !ev.target.checked); el('rs_galerie').required = ev.target.checked; fuellen(); });
+  ['rs_finom', 'rs_galerie'].forEach(id => el(id).addEventListener('input', fuellen));
+  el('rs_vorlage')?.addEventListener('change', () => { vonHand = false; fuellen(); });
+  el('rs_text').addEventListener('input', () => { vonHand = true; });
+  el('rs_betreff').addEventListener('input', (ev) => { ev.target.dataset.vonHand = '1'; });
+  el('rsZu').addEventListener('click', () => dlg.close());
+  kundeGewaehlt();
+  $('#rsForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (!/^https:\/\/\S+$/.test(el('rs_finom').value.trim())) return toast('Der Rechnungslink muss mit https:// beginnen.');
+    if (!el('rs_text').value.includes(el('rs_finom').value.trim()) && !confirm('Der Rechnungslink steht nicht im Text. Trotzdem senden?')) return;
+    const btn = el('rsSend'); btn.disabled = true; btn.textContent = 'Wird gesendet ...';
+    try {
+      const konto = Number(el('rs_konto').value);
+      const r = await api('postfach/send', 'POST', { konto, von: konto, to: el('rs_an').value, cc: '', subject: el('rs_betreff').value, body: el('rs_text').value, signature: true });
+      dlg.close();
+      toast(r.note || `Rechnung an ${el('rs_an').value} gesendet`);
+    } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = 'Senden'; }
+  });
+  dlg.showModal();
+}

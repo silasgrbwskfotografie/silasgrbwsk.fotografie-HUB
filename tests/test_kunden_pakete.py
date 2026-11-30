@@ -121,6 +121,15 @@ class KundenPakete(unittest.TestCase):
         self.assertLess(r["text"].index("Besondere Vereinbarungen"), r["text"].index("{{Unterschrift"))
         self.assertTrue(self.c.req("GET", f"/api/vertragsdokumente/{d['id']}/pruefen")[1]["ok"])   # Prüfsumme deckt die Konditionen ab
 
+    def test_vorlage_rechnung_per_mail(self):
+        v = next(x for x in self.c.req("GET", "/api/vorlagen")[1] if x["name"] == server.VORLAGE_RECHNUNG)
+        for platzhalter in ("{rechnung}", "{galerie}", "{anlass}"):
+            self.assertIn(platzhalter, v["text"])
+        self.assertNotIn("Viele Grüße", v["text"])   # kommt aus der Signatur
+        with server.db() as conn:   # nur einmal angelegt, auch nach einem Neustart
+            server.seed(conn)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM vorlagen WHERE name=?", (server.VORLAGE_RECHNUNG,)).fetchone()[0], 1)
+
     def test_entwurf_als_pdf(self):
         k = self.neu("kunden", name="PDF e.V.", typ="Verein", strasse="Hafenweg", hausnummer="7")
         v = {x["art"]: x for x in self.c.req("GET", "/api/vertragsvorlagen")[1]}
