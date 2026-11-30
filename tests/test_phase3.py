@@ -180,7 +180,7 @@ class Phase3(unittest.TestCase):
     def test_csv_export(self):
         a = self.auftrag("=HYPERLINK(\"x\")", spieler=28, km=25, begegnung="Export")
         self.setze(self.zahlungen(a["id"])["Zahlung"], status="Bezahlt", zahldatum="2032-06-01", zahlart="PayPal")
-        st, text, r = self.c.req("GET", "/api/umsatz/csv?jahr=2032")
+        st, text, r = self.c.req("GET", "/api/umsatz/csv?jahr=2032" + self.c.schein())
         self.assertEqual(st, 200)
         self.assertIn("text/csv", r.getheader("Content-Type"))
         self.assertIn('filename="umsatz-2032.csv"', r.getheader("Content-Disposition"))

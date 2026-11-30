@@ -181,7 +181,7 @@ Object.entries(LATER).forEach(([key, [phase, text]]) => {
 
 /* ---------- Sicherheit: Zwei-Faktor-Anmeldung (wie im Hub) ---------- */
 App.pages.sicherheit = async (view) => {
-  view.innerHTML = head('Sicherheit', 'Anmeldung mit Passwort und Code aus der App') + '<div class="card" id="tfCard"></div>'
+  view.innerHTML = head('Sicherheit', 'Anmeldung mit Passwort und Code aus der App') + '<div class="card" id="tfCard"></div><div class="card" id="geraeteCard"></div>'
     + `<div class="card" id="pwCard"><h2>Passwort ändern</h2><form id="pwForm">
       <input type="text" autocomplete="username" value="${esc(App.me.username)}" hidden>
       <div class="field"><label for="pw_alt">Aktuelles Passwort</label><input class="input" type="password" id="pw_alt" autocomplete="current-password" required></div>
@@ -198,8 +198,61 @@ App.pages.sicherheit = async (view) => {
       toast('Passwort geändert');
     } catch (e) { toast(e.message); }
   });
+  geraeteKarte($('#geraeteCard'));
   await twofaCard($('#tfCard'));
 };
+
+/* Angemeldete Geräte: wo das Konto angemeldet ist, einzeln oder alle anderen abmelden */
+async function geraeteKarte(box) {
+  const liste = await api('geraete');
+  const zeit = z => z ? `${datum(z)} ${String(z).slice(11, 16)} Uhr` : 'unbekannt';
+  box.innerHTML = `<h2>Angemeldete Geräte</h2>
+    <p class="muted small">Ohne Nutzung bleibt ein Gerät 7 Tage angemeldet, längstens 30 Tage. Fremdes Gerät in der Liste? Abmelden und das Passwort ändern.</p>
+    <ul class="kontakte">${liste.map(g => `<li><b>${esc(g.geraet)}</b>${g.dieses ? ' <span class="badge ok">dieses Gerät</span>' : ''}${g.tablet ? ' <span class="badge warn">Tablet-Modus</span>' : ''}
+      <br><span class="muted small">IP ${esc(g.ip)} · zuletzt ${zeit(g.zuletzt)} · angemeldet seit ${zeit(g.seit)}</span>
+      ${g.dieses ? '' : `<div class="btn-row"><button type="button" class="btn sm" data-geraet="${esc(g.id)}">Abmelden</button></div>`}</li>`).join('')}</ul>
+    ${liste.length > 1 ? '<button type="button" class="btn sm danger" id="geraeteAlle">Alle anderen abmelden</button>' : ''}`;
+  box.onclick = async (ev) => {
+    const id = ev.target.closest('[data-geraet]')?.dataset.geraet;
+    try {
+      if (id && confirm('Dieses Gerät abmelden?')) { await api('geraete/' + id, 'DELETE'); toast('Abgemeldet'); geraeteKarte(box); }
+      if (ev.target.id === 'geraeteAlle' && confirm('Alle anderen Geräte abmelden?')) { await api('geraete/andere', 'POST', {}); toast('Alle anderen abgemeldet'); geraeteKarte(box); }
+    } catch (e) { toast(e.message); }
+  };
+}
+
+/* Fenster für den Code aus der Authenticator-App (ohne Zwei-Faktor: Passwort). senden(code) prüft beim Server;
+   ein Fehler bleibt im Fenster stehen, damit man es erneut versuchen kann. */
+function codeDialog(titel, hinweis, knopf, senden, abbruchText = 'Abbrechen') {
+  const dlg = $('#modal');
+  const mitApp = App.me.twofa;
+  dlg.innerHTML = `<form class="modal-box"><h2>${esc(titel)}</h2>
+    <p class="muted small">${esc(hinweis)} ${mitApp ? 'Code aus deiner Authenticator-App (oder ein Wiederherstellungscode).' : 'Dein Passwort.'}</p>
+    <input type="text" autocomplete="username" value="${esc(App.me.username)}" hidden>
+    <div class="field"><label for="cd_code">${mitApp ? 'Code' : 'Passwort'}</label>
+      <input class="input" id="cd_code" ${mitApp ? 'inputmode="numeric" autocomplete="one-time-code" maxlength="20"' : 'type="password" autocomplete="current-password"'} required></div>
+    <div class="modal-foot"><span></span><span class="btn-row"><button type="button" class="btn" id="cdZu">${esc(abbruchText)}</button>
+      <button class="btn primary">${esc(knopf)}</button></span></div></form>`;
+  $('#cdZu').addEventListener('click', () => dlg.close());
+  $('form', dlg).addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try { await senden($('#cd_code').value.trim()); dlg.close(); } catch (e) { toast(e.message); $('#cd_code').select(); }
+  });
+  dlg.showModal();
+  $('#cd_code').focus();
+}
+
+/* Exporte (CSV, Belege-ZIP) nur nach erneuter Bestätigung: einmaliger Schein, 2 Minuten gültig */
+document.addEventListener('click', (ev) => {
+  const a = ev.target.closest('a[href^="/api/export/"], a[href^="/api/umsatz/csv"]');
+  if (!a) return;
+  ev.preventDefault();
+  const url = a.getAttribute('href');
+  codeDialog('Download bestätigen', 'Exporte enthalten Geschäftsdaten.', 'Herunterladen', async (code) => {
+    const r = await api('reauth', 'POST', { zweck: 'export', code });
+    location.href = url + (url.includes('?') ? '&' : '?') + 'ticket=' + encodeURIComponent(r.ticket);
+  });
+}, true);
 
 function pwField() {
   return `<input type="text" autocomplete="username" value="${esc(App.me.username)}" hidden>

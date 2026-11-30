@@ -115,24 +115,24 @@ class Phase10(unittest.TestCase):
         a = self.ausgabe(datum="2043-06-03", betrag_cent=1234, steuersatz=19, steuer_cent=197, kategorie_id=self.kat["Bürobedarf"], lieferant="=Büro & Co")
         self.c.req("POST", f"/api/datei/ausgaben/{a['id']}", {"name": "beleg.jpg", "data": data_url(JPG, "image/jpeg")})
         self.ausgabe(datum="2043-07-01", betrag_cent=1, lieferant="außerhalb")
-        st, text, r = self.c.req("GET", "/api/export/ausgaben.csv?von=2043-06-01&bis=2043-06-30")
+        st, text, r = self.c.req("GET", "/api/export/ausgaben.csv?von=2043-06-01&bis=2043-06-30" + self.c.schein())
         self.assertEqual(st, 200)
         zeilen = text.lstrip("﻿").splitlines()
         self.assertEqual(len(zeilen), 2)
         self.assertIn("03.06.2043;'=Büro & Co;Bürobedarf;12,34;19;1,97;", zeilen[1])
         self.assertTrue(zeilen[1].endswith(f";2043-06-03_Büro-Co_12,34_{a['id']}.jpg"))
-        st, text, _ = self.c.req("GET", "/api/export/einnahmen.csv?von=2043-06-01&bis=2043-06-30")
+        st, text, _ = self.c.req("GET", "/api/export/einnahmen.csv?von=2043-06-01&bis=2043-06-30" + self.c.schein())
         self.assertIn(";67,20;", text)
         c = Client(self.port)
         c.cookie = self.c.cookie
         conn_ = __import__("http.client").client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        conn_.request("GET", "/api/export/belege.zip?von=2043-06-01&bis=2043-06-30", headers={"Cookie": self.c.cookie})
+        conn_.request("GET", "/api/export/belege.zip?von=2043-06-01&bis=2043-06-30" + self.c.schein(), headers={"Cookie": self.c.cookie})
         resp = conn_.getresponse()
         z = zipfile.ZipFile(io.BytesIO(resp.read()))
         self.assertEqual(z.namelist(), [f"2043-06-03_Büro-Co_12,34_{a['id']}.jpg"])
         self.assertEqual(z.read(z.namelist()[0]), JPG)
         for q in ("", "von=2043-06-30&bis=2043-06-01", "von=x&bis=y"):
-            self.assertEqual(self.c.req("GET", "/api/export/ausgaben.csv?" + q)[0], 400, q)
+            self.assertEqual(self.c.req("GET", "/api/export/ausgaben.csv?" + q + self.c.schein())[0], 400, q)
         self.assertEqual(Client(self.port).req("GET", "/api/export/ausgaben.csv?von=2043-06-01&bis=2043-06-30")[0], 401)
 
 

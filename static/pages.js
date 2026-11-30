@@ -2838,27 +2838,10 @@ App.pages.fehler = async (view) => {
 
 /* Tablet entsperren: nur mit dem Code aus der Authenticator-App (ohne Zwei-Faktor: Passwort). Der Server zählt Fehlversuche wie beim Login. */
 function tabletEntsperren(ziel) {
-  const dlg = $('#modal');
-  const mitApp = App.me.twofa;
-  dlg.innerHTML = `<form class="modal-box"><h2>Gerät entsperren</h2>
-    <p class="muted small">Nur für den Fotografen. ${mitApp ? 'Code aus deiner Authenticator-App (oder ein Wiederherstellungscode).' : 'Dein Passwort.'}</p>
-    <input type="text" autocomplete="username" value="${esc(App.me.username)}" hidden>
-    <div class="field"><label for="te_code">${mitApp ? 'Code' : 'Passwort'}</label>
-      <input class="input" id="te_code" ${mitApp ? 'inputmode="numeric" autocomplete="one-time-code" maxlength="20"' : 'type="password" autocomplete="current-password"'} required></div>
-    <div class="modal-foot"><span></span><span class="btn-row"><button type="button" class="btn" id="teZu">Zurück zum Vertrag</button>
-      <button class="btn primary">Entsperren</button></span></div></form>`;
-  $('#teZu').addEventListener('click', () => dlg.close());
-  $('form', dlg).addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    try {
-      await api('tablet/entsperren', 'POST', { code: $('#te_code').value.trim() });
-      App.me = (await api('me')).user;
-      dlg.close();
-      document.body.classList.remove('kiosk');
-      toast('Gerät entsperrt');
-      location.hash = ziel;
-    } catch (e) { toast(e.message); $('#te_code').select(); }
-  });
-  dlg.showModal();
-  $('#te_code').focus();
+  codeDialog('Gerät entsperren', 'Nur für den Fotografen.', 'Entsperren', async (code) => {
+    await api('tablet/entsperren', 'POST', { code });
+    App.me = (await api('me')).user;
+    document.body.classList.remove('kiosk');
+    setTimeout(() => { toast('Gerät entsperrt'); location.hash = ziel; });   // erst nach dem Schließen des Fensters
+  }, 'Zurück zum Vertrag');
 }

@@ -58,7 +58,7 @@ import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.27"
+VERSION = "0.28"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -547,8 +547,18 @@ def init_db():
                      "locked_until REAL, created_at TEXT, last_login TEXT)")
         conn.execute("CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER REFERENCES users(id), "
                      "expires REAL, created_at TEXT, ip TEXT, user_agent TEXT)")
-        if "nur_vertrag" not in {r["name"] for r in conn.execute("PRAGMA table_info(sessions)")}:
+        sp = {r["name"] for r in conn.execute("PRAGMA table_info(sessions)")}
+        if "nur_vertrag" not in sp:
             conn.execute("ALTER TABLE sessions ADD COLUMN nur_vertrag INTEGER")   # Tablet-Modus: Sitzung nur für diesen Vertrag
+        if "last_seen" not in sp:
+            conn.execute("ALTER TABLE sessions ADD COLUMN last_seen REAL")        # letzte Nutzung, höchstens jede Minute geschrieben
+        # bekannte Geräte je Konto: eine Anmeldung von einem unbekannten Gerät löst eine Sicherheitswarnung aus
+        conn.execute("CREATE TABLE IF NOT EXISTS bekannte_geraete (user_id INTEGER REFERENCES users(id), geraet TEXT, erstmals TEXT, "
+                     "PRIMARY KEY (user_id, geraet))")
+        if not conn.execute("SELECT 1 FROM bekannte_geraete LIMIT 1").fetchone():   # erster Start: aus den offenen Sitzungen füllen
+            for s_ in conn.execute("SELECT user_id, user_agent, created_at FROM sessions").fetchall():
+                conn.execute("INSERT OR IGNORE INTO bekannte_geraete (user_id, geraet, erstmals) VALUES (?, ?, ?)",
+                             (s_["user_id"], device_label(s_["user_agent"]), s_["created_at"]))
         conn.execute("CREATE TABLE IF NOT EXISTS user_2fa (user_id INTEGER PRIMARY KEY REFERENCES users(id), secret TEXT, "
                      "enabled INTEGER DEFAULT 0, pending_secret TEXT, pending_expires REAL, last_step INTEGER DEFAULT 0, "
                      "recovery TEXT, enabled_at TEXT)")
@@ -837,6 +847,9 @@ def ip_blocked(ip):
 def ip_failed(ip):
     with FAILED_LOCK:
         FAILED_IPS.setdefault(ip, []).append(time.time())
+        viele = len(FAILED_IPS[ip]) == IP_FAIL_MAX
+    if viele:
+        sicherheitswarnung(f"Fehlversuche {ip}", f"Viele fehlgeschlagene Anmeldungen von IP {ip}. Diese IP ist für {ACCOUNT_LOCK_MINUTES} Minuten gesperrt.")
 
 
 def account_locked(u, username):
@@ -875,6 +888,8 @@ def account_failed(conn, u, username):
                  (0 if locked else count, first, locked, u["id"]))
     if locked:
         audit(conn, "Anmeldung", "Konto gesperrt", "users", u["id"], u["username"], {"Minuten": ACCOUNT_LOCK_MINUTES})
+        sicherheitswarnung(f"gesperrt {u['username']}", f"Das Konto {u['username']} ist nach {ACCOUNT_FAIL_MAX} Fehlversuchen "
+                           f"für {ACCOUNT_LOCK_MINUTES} Minuten gesperrt.")
     return bool(locked)
 
 
@@ -1708,6 +1723,79 @@ def daily_backup(neu=False):
 # ---------------------------------------------------------------------------
 SERVER_ERRORS = deque(maxlen=100)
 SERVER_ERRORS_LOCK = threading.Lock()
+
+
+SESSION_IDLE_DAYS = 7      # ohne Nutzung so lange angemeldet, danach neu anmelden (höchstens SESSION_DAYS)
+REAUTH_MINUTEN = 2         # so lange gilt ein Download-Schein nach der Bestätigung
+REAUTH_TICKETS = {}        # Hash des Scheins -> {"uid", "zweck", "bis"}; einmal gültig
+WARNUNG_PAUSE = 30 * 60    # gleiche Sicherheitswarnung höchstens alle 30 Minuten
+WARNUNG_ZULETZT = {}
+
+
+def device_label(ua):
+    """Gerät grob aus dem User-Agent, zum Beispiel "iPad · Safari" (nur zur Anzeige und zum Wiedererkennen)."""
+    ua = ua or ""
+    os_ = next((n for k, n in (("iPad", "iPad"), ("iPhone", "iPhone"), ("Android", "Android"), ("Windows", "Windows"),
+                                ("Macintosh", "Mac"), ("Linux", "Linux")) if k in ua), "unbekanntes Gerät")
+    br = next((n for k, n in (("Edg/", "Edge"), ("Firefox/", "Firefox"), ("CriOS", "Chrome"), ("Chrome/", "Chrome"), ("Safari/", "Safari")) if k in ua), "")
+    if os_ == "Mac" and "Mobile/" in ua:   # iPad meldet sich oft als Mac
+        os_ = "iPad"
+    return f"{os_} · {br}" if br else os_
+
+
+def sicherheitswarnung(art, text, user=None):
+    """Push an alle Geräte und Eintrag im Protokoll; dieselbe Art höchstens alle 30 Minuten.
+    Läuft im Hintergrund: Aufrufer halten oft noch eine offene Schreib-Transaktion (eine zweite Verbindung würde warten)."""
+    t = threading.Thread(target=_sicherheitswarnung, args=(art, text, user), daemon=True)
+    t.start()
+    return t
+
+
+def _sicherheitswarnung(art, text, user=None):
+    jetzt = time.time()
+    with FAILED_LOCK:
+        if jetzt - WARNUNG_ZULETZT.get(art, 0) < WARNUNG_PAUSE:
+            return False
+        WARNUNG_ZULETZT[art] = jetzt
+    with db() as conn:
+        audit(conn, user or "Sicherheit", "Sicherheitswarnung", "users", (user or {}).get("id"), art, {"Hinweis": text})
+    send_push_async("Sicherheitswarnung", text, "/#/sicherheit", "sicherheit")
+    return True
+
+
+def bestaetigung_pruefen(conn, uid, code, ip):
+    """Code aus der Authenticator-App (sonst Passwort) für Tablet-Entsperren und Downloads. Fehlversuche zählen wie beim Login.
+    Rückgabe: (Fehlermeldung, Status) oder ("", 200)."""
+    gesperrt = f"Zu viele Fehlversuche. Bitte in {ACCOUNT_LOCK_MINUTES} Minuten erneut versuchen."
+    if ip_blocked(ip):
+        return gesperrt, 429
+    u = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    if not u or account_locked(u, ""):
+        return gesperrt, 429
+    ok = twofa_check(conn, u["id"], code[:40]) if twofa_enabled(conn, u["id"]) else check_pw(code, u["pw_hash"])
+    if not ok:
+        ip_failed(ip)
+        locked = account_failed(conn, u, u["username"])
+        return (gesperrt, 429) if locked else ("Der Code stimmt nicht.", 400)   # nicht 401: das hieße „abgemeldet“
+    account_ok(conn, u["id"])
+    return "", 200
+
+
+def reauth_ticket_new(uid, zweck):
+    tok = secrets.token_urlsafe(24)
+    with FAILED_LOCK:
+        jetzt = time.time()
+        for k in [k for k, v in REAUTH_TICKETS.items() if v["bis"] < jetzt]:
+            del REAUTH_TICKETS[k]
+        REAUTH_TICKETS[token_hash(tok)] = {"uid": uid, "zweck": zweck, "bis": jetzt + REAUTH_MINUTEN * 60}
+    return tok
+
+
+def reauth_ticket_use(tok, uid, zweck):
+    """Schein prüfen und verbrauchen: nur für dieses Konto, diesen Zweck, einmal, 2 Minuten."""
+    with FAILED_LOCK:
+        t = REAUTH_TICKETS.pop(token_hash(tok or ""), None)
+    return bool(t and t["uid"] == uid and t["zweck"] == zweck and t["bis"] >= time.time())
 
 
 def tablet_erlaubt(method, p, vid):
@@ -3174,9 +3262,13 @@ class Handler(BaseHTTPRequestHandler):
         tok = self.session_token()
         if tok:
             with db() as conn:
-                r = conn.execute("SELECT u.id, u.username, u.display_name, u.active, s.expires, s.nur_vertrag FROM sessions s "
+                r = conn.execute("SELECT u.id, u.username, u.display_name, u.active, s.expires, s.nur_vertrag, s.last_seen, s.created_at FROM sessions s "
                                  "JOIN users u ON u.id = s.user_id WHERE s.token_hash=?", (token_hash(tok),)).fetchone()
-                if r and r["expires"] > time.time() and r["active"]:
+                jetzt = time.time()
+                zuletzt = r["last_seen"] if r and r["last_seen"] else (r["expires"] - SESSION_DAYS * 86400 if r else 0)
+                if r and r["expires"] > jetzt and r["active"] and jetzt - zuletzt < SESSION_IDLE_DAYS * 86400:
+                    if jetzt - (r["last_seen"] or 0) > 60:
+                        conn.execute("UPDATE sessions SET last_seen=? WHERE token_hash=?", (jetzt, token_hash(tok)))
                     on = twofa_enabled(conn, r["id"])
                     self._user = {"id": r["id"], "username": r["username"], "display_name": r["display_name"] or r["username"],
                                   "twofa": on, "must_2fa": not on and twofa_required(conn), "nur_vertrag": r["nur_vertrag"]}
@@ -3198,6 +3290,14 @@ class Handler(BaseHTTPRequestHandler):
                          (token_hash(tok), user_id, time.time() + SESSION_DAYS * 86400, now_iso(), self.client_ip(),
                           (self.headers.get("User-Agent") or "")[:200]))
             conn.execute("UPDATE users SET last_login=? WHERE id=?", (now_iso(), user_id))
+            geraet = device_label(self.headers.get("User-Agent"))
+            kannte = conn.execute("SELECT COUNT(*) FROM bekannte_geraete WHERE user_id=?", (user_id,)).fetchone()[0]
+            neu = conn.execute("INSERT OR IGNORE INTO bekannte_geraete (user_id, geraet, erstmals) VALUES (?, ?, ?)",
+                               (user_id, geraet, now_iso())).rowcount
+            name = conn.execute("SELECT username FROM users WHERE id=?", (user_id,)).fetchone()[0]
+        if neu and kannte:
+            sicherheitswarnung(f"neues Gerät {geraet}", f"Anmeldung von einem neuen Gerät: {geraet}, IP {self.client_ip()} (Konto {name}).",
+                               {"id": user_id, "display_name": name})
         return tok
 
     # -- Routing ----------------------------------------------------------
@@ -3432,24 +3532,44 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"badge": badge_zahl(conn)})
         if p == ["tablet", "entsperren"] and method == "POST":   # mit 2FA-Code (sonst Passwort); Fehlversuche zählen wie beim Login
             ip = self.client_ip()
-            gesperrt = f"Zu viele Fehlversuche. Bitte in {ACCOUNT_LOCK_MINUTES} Minuten erneut versuchen."
-            if ip_blocked(ip):
-                return self.send_json({"error": gesperrt}, 429)
             code = str(self.read_json().get("code") or "")[:200]
             with db() as conn:
-                u = conn.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
-                if account_locked(u, ""):
-                    return self.send_json({"error": gesperrt}, 429)
-                ok = twofa_check(conn, u["id"], code[:40]) if twofa_enabled(conn, u["id"]) else check_pw(code, u["pw_hash"])
-                if not ok:
-                    ip_failed(ip)
-                    locked = account_failed(conn, u, u["username"])
-                    audit(conn, user, "Tablet entsperren fehlgeschlagen", "users", u["id"], u["username"], {"ip": ip})
-                    return self.send_json({"error": gesperrt if locked else "Der Code stimmt nicht."}, 429 if locked else 400)   # nicht 401: das hieße „abgemeldet“
-                account_ok(conn, u["id"])
+                fehler, st = bestaetigung_pruefen(conn, user["id"], code, ip)
+                if fehler:
+                    audit(conn, user, "Tablet entsperren fehlgeschlagen", "users", user["id"], user["username"], {"ip": ip})
+                    return self.send_json({"error": fehler}, st)
                 conn.execute("UPDATE sessions SET nur_vertrag=NULL WHERE token_hash=?", (token_hash(self.session_token()),))
                 audit(conn, user, "Tablet-Modus beendet", "vertragsdokumente", user["nur_vertrag"], "")
             return self.send_json({"ok": True})
+        if p == ["reauth"] and method == "POST":   # erneute Bestätigung: einmaliger Schein für einen Download (2 Minuten)
+            data = self.read_json()
+            zweck = str(data.get("zweck") or "")
+            if zweck not in ("export",):
+                raise BadRequest("Unbekannter Zweck.")
+            with db() as conn:
+                fehler, st = bestaetigung_pruefen(conn, user["id"], str(data.get("code") or "")[:200], self.client_ip())
+                if fehler:
+                    audit(conn, user, "Bestätigung fehlgeschlagen", "users", user["id"], user["username"], {"Zweck": zweck})
+                    return self.send_json({"error": fehler}, st)
+            return self.send_json({"ticket": reauth_ticket_new(user["id"], zweck)})
+        if head == "geraete" and method in ("GET", "DELETE", "POST"):   # angemeldete Geräte des eigenen Kontos
+            eigen = token_hash(self.session_token())
+            with db() as conn:
+                if method == "DELETE" and len(p) == 2 and re.fullmatch(r"[0-9a-f]{16}", p[1]):
+                    if eigen.startswith(p[1]):
+                        raise BadRequest("Dieses Gerät meldest du über Abmelden ab.")
+                    n = conn.execute("DELETE FROM sessions WHERE user_id=? AND substr(token_hash, 1, 16)=?", (user["id"], p[1])).rowcount
+                    audit(conn, user, "Gerät abgemeldet", "users", user["id"], user["username"], {"Sitzungen": n})
+                elif method == "POST" and p[1:] == ["andere"]:
+                    n = conn.execute("DELETE FROM sessions WHERE user_id=? AND token_hash != ?", (user["id"], eigen)).rowcount
+                    audit(conn, user, "Alle anderen Geräte abgemeldet", "users", user["id"], user["username"], {"Sitzungen": n})
+                elif method != "GET" or p[1:]:
+                    return self.send_json({"error": "Unbekannte Schnittstelle"}, 404)
+                rows = conn.execute("SELECT * FROM sessions WHERE user_id=? AND expires > ? ORDER BY COALESCE(last_seen, 0) DESC",
+                                    (user["id"], time.time())).fetchall()
+            return self.send_json([{"id": r["token_hash"][:16], "geraet": device_label(r["user_agent"]), "ip": r["ip"] or "",
+                                    "seit": r["created_at"], "zuletzt": datetime.fromtimestamp(r["last_seen"], TZ).isoformat(timespec="seconds") if r["last_seen"] else "",
+                                    "dieses": r["token_hash"] == eigen, "tablet": bool(r["nur_vertrag"])} for r in rows])
         if p == ["fehler"] and method in ("GET", "DELETE"):   # Fehler-Übersicht
             with SERVER_ERRORS_LOCK:
                 if method == "DELETE":
@@ -3540,6 +3660,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_unterschrift(method, user)
         if head == "fahrtenbuch":
             return self.api_fahrtenbuch(method, p[1:], user)
+        if method == "GET" and (head == "export" or p == ["umsatz", "csv"]):   # Exporte nur nach erneuter Bestätigung (einmaliger Schein)
+            if not reauth_ticket_use((parse_qs(urlparse(self.path).query).get("ticket") or [""])[0], user["id"], "export"):
+                return self.send_json({"error": "Bitte den Download mit deinem Code bestätigen.", "reauth": True}, 403)
+            sicherheitswarnung(f"Export {'/'.join(p)}", f"Export heruntergeladen: {'/'.join(p)}.", user)
         if method == "GET" and head == "export" and len(p) == 2 and p[1] in ("einnahmen.csv", "ausgaben.csv", "belege.zip", "fahrten.csv"):
             q = parse_qs(urlparse(self.path).query)
             von, bis = (q.get("von") or [""])[0], (q.get("bis") or [""])[0]

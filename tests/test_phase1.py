@@ -24,6 +24,14 @@ import server  # noqa: E402
 server.time.sleep = lambda s: None   # Bremse bei Fehlversuchen im Test überspringen
 
 
+def _kein_netz(*a, **k):
+    raise OSError("Im Test gibt es kein echtes Netz")
+
+
+# Kein echtes Netz in Tests (Push an Test-Abos, fremde Kalender); Tests, die das prüfen, ersetzen urlopen selbst
+server.urllib.request.urlopen = _kein_netz
+
+
 class Client:
     def __init__(self, port):
         self.port = port
@@ -55,6 +63,10 @@ class Client:
 
     def login(self, user="silas", pw="testpasswort-123"):
         return self.req("POST", "/auth/login", {"username": user, "password": pw})
+
+    def schein(self, pw="testpasswort-123"):
+        """Einmaliger Download-Schein für Exporte (erneute Bestätigung)."""
+        return "&ticket=" + self.req("POST", "/api/reauth", {"zweck": "export", "code": pw})[1]["ticket"]
 
 
 class Phase1(unittest.TestCase):

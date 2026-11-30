@@ -141,7 +141,7 @@ class Phase11(unittest.TestCase):
         self.fahrt(datum="2048-01-05")                                                   # ohne Kilometer
         a = self.c.req("GET", f"/api/fahrtenbuch/auswertung?jahr=2048&fahrzeug={self.fz['id']}")[1]
         self.assertEqual((a["km"]["betrieblich"], a["km"]["privat"], a["gesamt"], a["anteil"]["betrieblich"], a["unvollstaendig"]), (300, 100, 400, 75.0, 1))
-        st, text, _ = self.c.req("GET", "/api/export/fahrten.csv?von=2048-01-01&bis=2048-01-31")
+        st, text, _ = self.c.req("GET", "/api/export/fahrten.csv?von=2048-01-01&bis=2048-01-31" + self.c.schein())
         zeilen = text.lstrip("﻿").splitlines()
         self.assertEqual(len(zeilen), 5)
         self.assertIn(";02.01.2048;;;50000;50300;300;;Hamburg;", zeilen[1])
