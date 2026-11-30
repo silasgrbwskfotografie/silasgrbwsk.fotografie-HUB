@@ -2799,3 +2799,23 @@ async function rechnungSenden(vor = {}) {
   });
   dlg.showModal();
 }
+
+
+/* ---------- Fehler-Übersicht: die letzten 100 Serverfehler seit dem Start (nur im Speicher, ohne Formularinhalte) ---------- */
+App.pages.fehler = async (view) => {
+  const r = await api('fehler');
+  const zeit = z => `${datum(z)} ${String(z || '').slice(11, 19)}`;
+  view.innerHTML = head('Fehler', `Seit dem letzten Start am ${zeit(r.seit)}. Nach einem Neustart oder Update ist die Liste leer.`)
+    + `<div class="toolbar"><button class="btn" id="feNeu">Aktualisieren</button>${r.fehler.length ? '<button class="btn danger" id="feLeer">Liste leeren</button>' : ''}</div>
+    <div class="card">${r.fehler.length ? `<table class="tbl karten proto"><thead><tr><th>Zeit</th><th>Wo</th><th>Fehler</th></tr></thead><tbody>
+      ${r.fehler.map(f => `<tr><td class="k-datum nowrap">${zeit(f.zeit)}</td>
+        <td class="k-titel"><b>${esc(f.methode ? f.methode + ' ' + f.pfad : f.quelle)}</b>${f.konto ? `<br><span class="muted small">${esc(f.konto)}</span>` : ''}</td>
+        <td class="k-rest"><code class="small">${esc(f.fehler)}</code><br><span class="muted small">${esc(f.stelle)}</span></td></tr>`).join('')}</tbody></table>`
+      : '<p class="muted">Keine Fehler seit dem letzten Start.</p>'}
+      <p class="muted small">Gespeichert werden nur Zeit, Adresse ohne Parameter, Fehlerart und Code-Stelle, nie Eingaben. Die vollständigen Angaben stehen im Server-Log.</p></div>`;
+  $('#feNeu').addEventListener('click', () => router());
+  $('#feLeer')?.addEventListener('click', async () => {
+    if (!confirm('Fehlerliste leeren?')) return;
+    try { await api('fehler', 'DELETE'); toast('Liste geleert'); router(); } catch (e) { toast(e.message); }
+  });
+};

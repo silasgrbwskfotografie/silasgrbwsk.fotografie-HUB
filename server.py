@@ -42,6 +42,8 @@ import sqlite3
 import sys
 import threading
 import time
+import traceback
+from collections import deque
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -56,7 +58,7 @@ import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.25"
+VERSION = "0.26"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -1698,12 +1700,34 @@ def daily_backup(neu=False):
     return name
 
 
+# ---------------------------------------------------------------------------
+# Fehler-Übersicht (wie SERVER_ERRORS im Hub): die letzten 100 Serverfehler seit dem Start, nur im Speicher.
+# Nie Formularinhalte oder Parameter, nur Zeit, Methode, Pfad, Fehlerart, Code-Stelle und Konto. Details stehen im Server-Log.
+# ---------------------------------------------------------------------------
+SERVER_ERRORS = deque(maxlen=100)
+SERVER_ERRORS_LOCK = threading.Lock()
+
+
+def record_error(e, methode="", pfad="", konto="", quelle="Anfrage"):
+    tb = traceback.extract_tb(e.__traceback__)
+    eigen = [f for f in tb if Path(f.filename).parent == BASE] or tb   # letzte Stelle im eigenen Code
+    stelle = f"{Path(eigen[-1].filename).name}:{eigen[-1].lineno} {eigen[-1].name}" if eigen else ""
+    eintrag = {"zeit": now_iso(), "quelle": quelle, "methode": methode, "pfad": (pfad or "").split("?")[0][:200],
+               "fehler": f"{type(e).__name__}: {str(e)[:200]}", "stelle": stelle, "konto": konto}
+    with SERVER_ERRORS_LOCK:
+        SERVER_ERRORS.appendleft(eintrag)
+    print(f"FEHLER {eintrag['zeit']} {quelle} {methode} {eintrag['pfad']}", file=sys.stderr)
+    traceback.print_exception(type(e), e, e.__traceback__, file=sys.stderr)
+    return eintrag
+
+
 def backup_loop():
     while True:
         try:
             daily_backup()
         except Exception as e:  # noqa
             print("Sicherung fehlgeschlagen:", e)
+            record_error(e, quelle="Nächtliche Sicherung")
         threading.Event().wait(3600)
 
 
@@ -1720,6 +1744,7 @@ PF_POLL_SEKUNDEN = 120
 
 
 SIG_DIR = STATIC / "signatur"
+START_ZEIT = now_iso()
 
 
 def signatur_teile(conn, adresse, vorschau=False):
@@ -1907,6 +1932,8 @@ def pf_poll_alle():
             pf_poll(cfg)
         except Exception as e:  # noqa: ein Konto mit Fehler hält die anderen nicht auf
             print(f"Postfach-Abruf {cfg['adresse']}:", repr(e)[:200])
+            if not isinstance(e, (pfm.PostfachError, OSError)):   # Netz- und Anmeldefehler des Mailservers sind keine Programmfehler
+                record_error(e, quelle="Postfach-Abruf")
 
 
 PF_STATUS = {"zeit": 0, "daten": None}
@@ -2841,6 +2868,7 @@ def hintergrund_loop():
             erinnern()
         except Exception as e:  # noqa
             print("Erinnerungen fehlgeschlagen:", e)
+            record_error(e, quelle="Erinnerungen")
         if time.time() - letzter_abruf > 1800:
             letzter_abruf = time.time()
             fremd_abrufen()
@@ -2850,6 +2878,7 @@ def hintergrund_loop():
                     f()
                 except Exception as e:  # noqa
                     print("Hintergrund fehlgeschlagen:", e)
+                    record_error(e, quelle="Hintergrund")
         threading.Event().wait(60)
 
 
@@ -3175,6 +3204,7 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_request("DELETE")
 
     def handle_request(self, method):
+        self.__dict__.pop("_user", None)   # Anmeldung nie von einer früheren Anfrage derselben Verbindung übernehmen
         try:
             self.route(method)
         except PayloadTooLarge:
@@ -3186,6 +3216,11 @@ class Handler(BaseHTTPRequestHandler):
                                      "Benutzte Einträge bitte archivieren statt löschen."}, 400)
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except Exception as e:  # noqa: unerwarteter Fehler: allgemeine Meldung an den Browser, Details ins Log und in die Fehler-Übersicht
+            user = getattr(self, "_user", None)
+            record_error(e, method, self.path, (user or {}).get("username", ""))
+            with contextlib.suppress(Exception):   # waren die Kopfzeilen schon gesendet, geht keine Antwort mehr
+                self.send_json({"error": "Da ist etwas schiefgelaufen. Der Fehler wurde gespeichert, bitte später erneut versuchen."}, 500)
 
     def route(self, method):
         p = self.parts()
@@ -3376,6 +3411,15 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and p == ["badge"]:
             with db() as conn:
                 return self.send_json({"badge": badge_zahl(conn)})
+        if p == ["fehler"] and method in ("GET", "DELETE"):   # Fehler-Übersicht
+            with SERVER_ERRORS_LOCK:
+                if method == "DELETE":
+                    SERVER_ERRORS.clear()
+                liste = list(SERVER_ERRORS)
+            if method == "DELETE":
+                with db() as conn:
+                    audit(conn, user, "Fehlerliste geleert", "", None, "")
+            return self.send_json({"fehler": liste, "seit": START_ZEIT})
         if method == "GET" and p == ["signatur"]:
             with db() as conn:
                 text, html = signatur_teile(conn, get_setting(conn, "fotograf_email") or "info@beispiel.de", vorschau=True)
