@@ -56,7 +56,7 @@ import webpush
 from postfach import PostfachError, imap_quote, pf_head, pf_name
 from webpush import b64u, b64u_dec, ec_pub_point, push_endpoint_ok
 
-VERSION = "0.23"
+VERSION = "0.24"
 APP_NAME = "Studio-Tool"
 ENV = os.environ.get
 HOST = ENV("STUDIO_HOST", "127.0.0.1")
@@ -251,6 +251,7 @@ TABLES = {
         "absender_name": "TEXT",                         # Name im Absender, zum Beispiel silasgrbwsk.fotografie
         "smtp_security": "TEXT DEFAULT ''",              # leer: aus dem Port (465 SSL, 587 STARTTLS)
         "signatur": "TEXT",
+        "design_signatur": "INTEGER DEFAULT 1",          # 1 = Signatur im Design (static/signatur), sonst der Text aus "signatur"
         "aktiv": "INTEGER DEFAULT 1",
         "sort": "INTEGER DEFAULT 0",
     },
@@ -466,8 +467,10 @@ DEFAULT_SETTINGS = {
     # Angaben des Fotografen für die digitalen Verträge (Silas trägt sie in den Einstellungen ein)
     "fotograf_name": "", "fotograf_firma": "", "fotograf_strasse": "", "fotograf_plz_ort": "",
     "fotograf_email": "", "fotograf_telefon": "", "fotograf_weblink": "",
+    "fotograf_instagram": "silasgrbwsk.fotografie", "signatur_gruss": "Viele Grüße", "signatur_rolle": "Fotograf",
 }
-TEXT_SETTINGS = ("fotograf_name", "fotograf_firma", "fotograf_strasse", "fotograf_plz_ort", "fotograf_email", "fotograf_telefon", "fotograf_weblink")
+TEXT_SETTINGS = ("fotograf_name", "fotograf_firma", "fotograf_strasse", "fotograf_plz_ort", "fotograf_email", "fotograf_telefon", "fotograf_weblink",
+                 "fotograf_instagram", "signatur_gruss", "signatur_rolle")
 
 # Startpakete (Seed), Preise in Cent. Finom-Leistungstext bleibt leer, bis Silas ihn einträgt.
 SEED_PAKETE = (   # Stand der Planung; Basic, Pro und Spielershooting blendet die Preisliste 2026 danach aus
@@ -1703,6 +1706,43 @@ def backup_liste():
 PF_POLL_SEKUNDEN = 120
 
 
+SIG_DIR = STATIC / "signatur"
+
+
+def signatur_teile(conn, adresse, vorschau=False):
+    """(Text, HTML) der Signatur im Design wie im Hub, aus den Angaben unter Einstellungen. Bilder liegen öffentlich unter /signatur/,
+    damit Mailprogramme sie laden können. vorschau=True: Bilder relativ, damit die Vorschau auch ohne Domain lädt."""
+    try:
+        tpl = re.sub(r"<!--.*?-->\s*", "", (SIG_DIR / "signatur.html").read_text(encoding="utf-8"), flags=re.S)
+    except OSError:
+        return "", ""
+    g = lambda k: (get_setting(conn, k) or "").strip()  # noqa: E731
+    e = htmlmod.escape
+    basis = "/signatur/" if vorschau or not DOMAIN else f"https://{DOMAIN}/signatur/"
+    name, telefon, insta = g("fotograf_name"), g("fotograf_telefon"), g("fotograf_instagram").lstrip("@")
+    web = g("fotograf_weblink")
+    web_url = web if web.startswith(("http://", "https://")) else (f"https://{web}" if web else "")
+    tel = re.sub(r"[^\d+]", "", telefon)
+    tel = "+49" + tel[1:] if tel.startswith("0") and not tel.startswith("00") else tel   # zum Anrufen im internationalen Format
+    zeilen = [(f"mailto:{adresse}", "icon-mail.png", adresse, f"E-Mail: {adresse}")] if adresse else []
+    if telefon:
+        zeilen.append((f"tel:{tel}", "icon-phone.png", telefon, f"Telefon: {telefon}"))
+    if web_url:
+        zeilen.append((web_url, "icon-web.png", re.sub(r"^https?://(www\.)?", "", web_url).rstrip("/"), f"Web: {web_url}"))
+    if insta:
+        zeilen.append((f"https://instagram.com/{insta}", "icon-insta.png", f"@{insta}", f"Instagram: https://instagram.com/{insta}"))
+    reihe = ('<tr><td valign="middle" style="padding:0 8px 6px 0;"><a href="{u}" style="text-decoration:none;"><img src="{b}{i}" width="18" height="18" alt="" '
+             'style="display:block;border:0;"></a></td><td valign="middle" style="padding:0 0 6px 0;font-size:13px;line-height:18px;">'
+             '<a href="{u}" style="color:#333333;text-decoration:none;">{t}</a></td></tr>')
+    fuss = [x for x in (g("fotograf_firma"), " | ".join(x for x in (g("fotograf_strasse"), g("fotograf_plz_ort")) if x)) if x]
+    html = (tpl.replace("{{BASIS}}", basis).replace("{{GRUSS}}", e(g("signatur_gruss"))).replace("{{NAME}}", e(name))
+            .replace("{{ROLLE}}", e(g("signatur_rolle"))).replace("{{WEB}}", e(web_url or "#"))
+            .replace("{{ZEILEN}}", "\n".join(reihe.format(u=e(u), b=basis, i=i, t=e(t)) for u, i, t, _ in zeilen))
+            .replace("{{FUSS}}", "<br>".join(e(x) for x in fuss)).strip())
+    text = "\n".join([g("signatur_gruss"), "", name, g("signatur_rolle"), ""] + [z[3] for z in zeilen] + ([""] + fuss if fuss else []))
+    return re.sub(r"\n{3,}", "\n\n", text).strip(), html
+
+
 def konto_cfg(conn, kid):
     """Zugangsdaten eines Mailkontos für postfach.py. Fehlt etwas, meldet postfach_open das verständlich."""
     k = conn.execute("SELECT * FROM mailkonten WHERE id=?", (kid,)).fetchone()
@@ -1712,7 +1752,8 @@ def konto_cfg(conn, kid):
     port = k["smtp_port"] or 465
     sicherheit = k["smtp_security"] or {465: "ssl", 587: "starttls"}.get(port, "starttls")
     from email.utils import formataddr
-    return {"id": k["id"], "name": k["name"] or k["adresse"], "adresse": k["adresse"], "signatur": k["signatur"] or "",
+    sig_text, sig_html = signatur_teile(conn, k["adresse"]) if k["design_signatur"] != 0 else (k["signatur"] or "", "")
+    return {"id": k["id"], "name": k["name"] or k["adresse"], "adresse": k["adresse"], "signatur": sig_text, "signatur_html": sig_html,
             "imap": imap if re.fullmatch(r"[A-Za-z0-9.-]{3,200}", imap or "") else "", "imap_port": k["imap_port"] or 993,
             "smtp_host": k["smtp_host"] or "", "smtp_port": port, "smtp_security": sicherheit,
             "smtp_user": (k["benutzer"] or k["adresse"] or "").strip(), "smtp_password": secret_get(conn, f"mailkonto:{k['id']}"),
@@ -2986,7 +3027,8 @@ class Handler(BaseHTTPRequestHandler):
         # eigene Regel, sonst setzt Caddy geolocation=() und das GPS im Fahrtenbuch ginge nicht
         self.send_header("Permissions-Policy", "geolocation=(self), camera=(), microphone=(), interest-cohort=()")
         # Nur eigene Skripte, Stile und Bilder. Keine Inline-Skripte, keine fremden Quellen.
-        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; "
+        style_src, self._style_src = getattr(self, "_style_src", "'self'"), "'self'"   # nur die Signatur-Vorschau erlaubt Inline-Styles
+        self.send_header("Content-Security-Policy", f"default-src 'self'; script-src 'self'; style-src {style_src}; "
                                                     "img-src 'self' data: https://tile.openstreetmap.org; "
                                                     "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
                                                     "frame-ancestors 'none'")
@@ -3148,6 +3190,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             return self.wfile.write(body)
+        if method == "GET" and head == "signatur" and len(p) == 2 and re.fullmatch(r"[a-z0-9-]{1,40}\.png", p[1]):   # Bilder der Mail-Signatur
+            return self.serve_under(SIG_DIR, p[1:])
         if method == "GET" and head == "static" and len(p) == 2 and p[1] in PUBLIC_STATIC:
             return self.serve_under(STATIC, p[1:])
         if method == "GET" and p in (["manifest.webmanifest"], ["sw.js"]):   # App auf dem Home-Bildschirm, ohne Anmeldung abrufbar
@@ -3319,6 +3363,19 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and p == ["badge"]:
             with db() as conn:
                 return self.send_json({"badge": badge_zahl(conn)})
+        if method == "GET" and p == ["signatur"]:
+            with db() as conn:
+                text, html = signatur_teile(conn, get_setting(conn, "fotograf_email") or "info@beispiel.de", vorschau=True)
+            if "text=1" in urlparse(self.path).query:
+                return self.send_json({"text": text})
+            body = f'<!doctype html><meta charset="utf-8"><title>Signatur</title><body style="margin:20px;background:#fff">{html}</body>'.encode()
+            self._style_src = "'self' 'unsafe-inline'"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return self.wfile.write(body)
         if method == "GET" and p == ["dashboard"]:
             with db() as conn:
                 try:
@@ -3589,10 +3646,14 @@ class Handler(BaseHTTPRequestHandler):
                 v = conn.execute("SELECT datei, datei_name FROM vertraege WHERE id=?", (d["vertrag_id"],)).fetchone()
                 pdf = (UPLOADS / v["datei"]).read_bytes()
                 betreff = str(data.get("betreff") or d["titel"])[:200]
-                text = str(data.get("text") or "")[:20000] + (("\n\n" + cfg["signatur"]) if cfg["signatur"] else "")
+                koerper = str(data.get("text") or "")[:20000]
+                text = koerper + (("\n\n" + cfg["signatur"]) if cfg["signatur"] else "")
+                html = (f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#1a1a1a;">'
+                        f'{htmlmod.escape(koerper).replace(chr(10), "<br>")}</div>' + (f'<div style="margin-top:16px;">{cfg["signatur_html"]}</div>' if cfg["signatur_html"] else "")) \
+                    if cfg["signatur_html"] else None
                 titel, name = d["titel"], v["datei_name"]
         out = {}
-        err = pfm.send_mail(cfg, an, betreff, text, attachments=[(name, pdf, "application", "pdf")], out=out)
+        err = pfm.send_mail(cfg, an, betreff, text, attachments=[(name, pdf, "application", "pdf")], out=out, html=html)
         if err:
             raise BadRequest(f"Versand fehlgeschlagen: {err}")
         hinweis = ""
@@ -4055,7 +4116,8 @@ class Handler(BaseHTTPRequestHandler):
         text = text_body.rstrip() + (("\n\n" + sig) if sig else "") + (("\n\n\n" + q_head + "\n" + quoted) if (q_head or quoted) else "")
         para = lambda t: htmlmod.escape(t).replace("\n", "<br>\n")  # noqa: E731
         html = ('<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#1a1a1a;">' + para(text_body.rstrip()) + "</div>"
-                + (f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:19px;color:#444444;margin-top:16px;">{para(sig)}</div>' if sig else "")
+                + ((f'<div style="margin-top:16px;">{sender["signatur_html"]}</div>' if sender.get("signatur_html") else
+                    f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:19px;color:#444444;margin-top:16px;">{para(sig)}</div>') if sig else "")
                 + ((f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#555555;margin-top:20px;">{para(q_head)}</div>'
                     f'<blockquote style="margin:6px 0 0;padding-left:12px;border-left:3px solid #dddddd;color:#555555;font-family:Arial,Helvetica,sans-serif;font-size:13px;">{para(q_text)}</blockquote>')
                    if (q_head or q_text) else ""))

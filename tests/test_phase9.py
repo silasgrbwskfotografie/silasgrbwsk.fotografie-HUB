@@ -40,7 +40,8 @@ class Phase9(unittest.TestCase):
         Server.neu()
         server.PF_STATUS["daten"] = None
         st, self.konto, _ = self.c.req("POST", "/api/mailkonten", {"name": "Studio", "adresse": "info@studio.example", "smtp_host": "smtp.studio.example",
-                                                                   "smtp_port": 465, "absender_name": "silasgrbwsk.fotografie", "signatur": "Viele Grüße\nSilas"})
+                                                                   "smtp_port": 465, "absender_name": "silasgrbwsk.fotografie", "signatur": "Viele Grüße\nSilas",
+                                                                   "design_signatur": 0})   # hier wird die eigene Text-Signatur geprüft
         self.assertEqual(st, 201, self.konto)
         self.k = self.konto["id"]
         self.assertEqual(self.c.req("PUT", f"/api/mailkonten/{self.k}/passwort", {"passwort": "richtig"})[0], 200)

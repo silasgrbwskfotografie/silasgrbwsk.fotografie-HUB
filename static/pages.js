@@ -1590,7 +1590,8 @@ async function mailkontenKarte(box) {
     { key: 'imap_host', label: 'IMAP-Server (leer: aus dem SMTP-Server, smtp. wird imap.)' },
     { key: 'imap_port', label: 'IMAP-Port', type: 'number', def: 993 },
     { key: 'benutzer', label: 'Benutzername (leer: die Adresse)' },
-    { key: 'signatur', label: 'Signatur', type: 'textarea', full: true },
+    { key: 'design_signatur', label: 'Signatur im Design (Logo, Symbole, aus Einstellungen: Deine Angaben)', type: 'check', def: 1, full: true },
+    { key: 'signatur', label: 'Eigene Text-Signatur (nur ohne Design)', type: 'textarea', full: true },
     { key: 'aktiv', label: 'Aktiv (im Postfach zeigen und abrufen)', type: 'check', def: 1 },
     { key: 'sort', label: 'Reihenfolge', type: 'number' },
   ];
@@ -2371,10 +2372,13 @@ App.pages.vertragsvorlagen = async (view) => {
 /* Einstellungen: Angaben und hinterlegte Unterschrift des Fotografen */
 async function fotografKarte(box, s) {
   const felder = [['fotograf_name', 'Name'], ['fotograf_firma', 'Firma'], ['fotograf_strasse', 'Straße und Hausnummer'], ['fotograf_plz_ort', 'PLZ und Ort'],
-    ['fotograf_email', 'E-Mail'], ['fotograf_telefon', 'Telefon'], ['fotograf_weblink', 'Weblink']];
+    ['fotograf_email', 'E-Mail'], ['fotograf_telefon', 'Telefon'], ['fotograf_weblink', 'Webseite'], ['fotograf_instagram', 'Instagram (ohne @)'],
+    ['signatur_gruss', 'Grußformel der Mail-Signatur'], ['signatur_rolle', 'Rolle unter dem Namen in der Signatur']];
   const hat = await fetch('/api/unterschrift', { method: 'HEAD' }).then(r => r.ok).catch(() => false);
   box.innerHTML = `<h2>Deine Angaben für Verträge</h2>
-    <form id="fgForm">${felder.map(([k, l]) => fieldHtml({ key: k, label: l }, s[k])).join('')}<button class="btn sm primary">Speichern</button></form>
+    <form id="fgForm">${felder.map(([k, l]) => fieldHtml({ key: k, label: l }, s[k])).join('')}<div class="btn-row"><button class="btn sm primary">Speichern</button>
+      <a class="btn sm" href="/api/signatur" target="_blank" rel="noopener">Mail-Signatur ansehen</a></div>
+      <p class="muted small">Die Angaben füllen Verträge und die Mail-Signatur. Die Signatur hat das Design wie im Hub, mit Logo, Gold und Symbolen.</p></form>
     <h2 class="zwischen">Deine Unterschrift</h2>
     ${hat ? '<img src="/api/unterschrift" alt="Hinterlegte Unterschrift" class="v-sigbild">' : '<p class="muted">Noch keine Unterschrift hinterlegt. Sie wird bei Fotograf und Künstler automatisch eingesetzt.</p>'}
     <div class="btn-row"><button type="button" class="btn sm" id="fgSig">${hat ? 'Neu unterschreiben' : 'Unterschrift hinterlegen'}</button></div>`;

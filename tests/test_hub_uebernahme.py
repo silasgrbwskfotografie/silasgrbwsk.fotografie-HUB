@@ -144,6 +144,35 @@ class Uebernahme(unittest.TestCase):
         self.pf(kid, "draft", to="a@b.example", subject="x", body="y", replace={"folder": "INBOX", "uid": u})
         self.assertIn(u, Server.ordner["INBOX"]["msgs"])
 
+    def test_signatur_im_design(self):
+        self.c.req("PUT", "/api/einstellungen", {"fotograf_name": "Silas <Test>", "fotograf_telefon": "0170 123", "fotograf_weblink": "silasgrbwskfotografie.de"})
+        kid = self.konto()
+        st, r = self.pf(kid, "send", to="a@b.example", subject="Hallo", body="Text")
+        self.assertEqual(st, 200, r)
+        m = Server.gesendet[-1]
+        html = m.get_body(("html",)).get_content()
+        txt = m.get_body(("plain",)).get_content()
+        self.assertIn("/signatur/logo.png", html)
+        self.assertIn("Silas &lt;Test&gt;", html)   # Angaben werden maskiert
+        self.assertIn('href="tel:+49170123"', html)
+        self.assertIn("silasgrbwskfotografie.de", html)
+        self.assertIn("Viele Grüße", txt)
+        self.assertIn("Web: https://silasgrbwskfotografie.de", txt)
+        # Bilder öffentlich (ohne Anmeldung), Vorschau nur angemeldet
+        st, _, r = Client(self.port).req("GET", "/signatur/icon-mail.png")
+        self.assertEqual((st, r.getheader("Content-Type")), (200, "image/png"))
+        self.assertNotEqual(Client(self.port).req("GET", "/signatur/../server.py")[0], 200)   # nur PNG aus dem Signatur-Ordner
+        st, body, r = self.c.req("GET", "/api/signatur")
+        self.assertIn("unsafe-inline", r.getheader("Content-Security-Policy"))
+        self.assertNotIn("unsafe-inline", self.c.req("GET", "/api/dashboard")[2].getheader("Content-Security-Policy"))   # nur die Vorschau
+        self.assertEqual(Client(self.port).req("GET", "/api/signatur")[0], 401)
+        # ohne Design: der eigene Text
+        self.c.req("PUT", f"/api/mailkonten/{kid}", {"design_signatur": 0, "signatur": "Gruß Silas"})
+        self.pf(kid, "send", to="a@b.example", subject="Hallo 2", body="Text")
+        self.assertIn("Gruß Silas", Server.gesendet[-1].get_body(("plain",)).get_content())
+        self.assertNotIn("logo.png", Server.gesendet[-1].get_body(("html",)).get_content())
+        self.c.req("PUT", "/api/einstellungen", {"fotograf_name": "Silas Grabowski"})
+
     def test_speicher_und_einzelversand(self):
         kid = self.konto()
         q = self.c.req("GET", f"/api/postfach/folders?konto={kid}")[1]["quota"]
