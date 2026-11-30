@@ -14,13 +14,43 @@ In dieser Datei heißt die Software an manchen Stellen noch app2: Gemeint ist da
 - Betreiber und Hauptnutzer: Silas. Sprache der Oberfläche, Texte und Antworten: **Deutsch**.
 - Texte ohne Gedankenstriche (– und —), das wirkt nach KI.
 - Rechner: Windows 11, Shell PowerShell 5.1 (kein `&&`). Git über GitHub Desktop:
-  `C:\Users\silas\AppData\Local\GitHubDesktop\app-3.6.10\resources\app\git\cmd\git.exe`.
+  `C:\Users\silas\AppData\Local\GitHubDesktop\app-<Version>\resources\app\git\cmd\git.exe`
+  (der Ordner wechselt mit jedem Update von GitHub Desktop, die neueste Version nehmen).
 - **Commit nur nach Rückfrage.** Pushen macht Silas selbst in GitHub Desktop.
 - **Vor dem Löschen, Überschreiben oder Stoppen bestehender Dienste fragen.** Fehlt eine Information: nachfragen, nicht raten.
 - Passwörter, Tokens und sudo-Passwörter tippt Silas selbst. Nie in Dateien, Befehle oder Chat schreiben.
 - Keine Fakten, Rechtstexte oder Daten erfinden. Fehlendes deutlich als Platzhalter markieren.
 - Sicherheits- und Systemeinstellungen auf Silas' Geräten nicht ändern.
 - Ordner `.claude/` nie committen.
+
+## Entwickeln, Prüfen, Ausliefern (bewährt seit Version 0.13)
+
+- **Vor jedem Commit:** `python -m unittest discover -s tests` (alle grün), `node --check` für jede Datei in `static/`,
+  `python tests/smoke.py` (frischer Testserver, prüft Sicherheitsregeln). Dasselbe läuft nach jedem Push in GitHub Actions
+  (`.github/workflows/pruefen.yml`).
+- **Oberfläche immer im Browser prüfen**, bevor sie live geht: lokale Kopie mit eigener, leerer Testdatenbank
+  (`STUDIO_DATA` im Scratchpad, eigener Port, Testkonto), nie mit echten Daten. So wurden der schwarze Bildschirm (0.15)
+  und die unsichtbaren Fehlermeldungen (0.23) vor dem Kunden gefunden. Was nicht geprüft werden konnte, beim Abschluss sagen.
+- **Versionsnummer** in `server.py` (`VERSION`) bei jeder Auslieferung erhöhen und oben in `CHANGELOG.md` eintragen (müssen gleich sein).
+- **Datenbank nur additiv ändern** (neue Spalten über `TABLES`, neue Tabellen). Daten auf dem Server nur nach Sicherung ändern.
+- **Tests ohne echtes Netz** (`tests/test_phase1.py` sperrt `urlopen`); Tests, die Netz brauchen, ersetzen es selbst.
+- **Update auf den VPS** (nach Silas' „Ja“): `git archive HEAD` nach `/tmp` kopieren, auf dem Server prüfen, dass weder `data/`
+  noch `.env` im Archiv sind, Datenbank nach `data/backups/vor-update-<Zeit>.db` sichern, entpacken,
+  `docker compose up -d --build --pull always`, dann `/healthz` des Tools und `https://emden-tigers.de/healthz` prüfen.
+
+## Sicherheitsregeln im Code
+
+- Keine Inline-Skripte, kein `onclick=`, keine Inline-Styles (CSP `script-src 'self'; style-src 'self'`). Einzige Ausnahme:
+  die Signatur-Vorschau `/api/signatur` (nur Inline-Styles, keine Skripte).
+- Alle Werte im HTML über `esc()`; Mails nur als Text anzeigen.
+- Schreibende Anfragen brauchen die Kopfzeile `X-Studio: 1`. Ein falscher Code oder ein falsches Passwort antwortet mit 400, nicht 401
+  (401 bedeutet in der App „abgemeldet“ und lädt die Anmeldeseite).
+- Unerwartete Fehler fängt `handle_request` ab: allgemeine Meldung an den Browser, Details ins Log und in die Fehler-Übersicht.
+- Tablet-Modus: die Sitzung ist serverseitig auf einen Vertrag gesperrt (`sessions.nur_vertrag`, `tablet_erlaubt`); neue Schnittstellen,
+  die das Tablet beim Unterschreiben braucht, dort freigeben.
+- Downloads mit Geschäftsdaten (Exporte) nur mit einmaligem Schein nach Code-Eingabe (`/api/reauth`, `reauth_ticket_use`).
+- Sicherheitswarnungen (`sicherheitswarnung`) laufen im Hintergrund, weil Aufrufer oft noch eine Schreib-Transaktion offen haben.
+- Öffentlich ohne Anmeldung nur: `/healthz`, `/login`, `/auth/*`, `PUBLIC_STATIC`, Signaturbilder `/signatur/*.png`, Kalender-Abo mit Schlüssel.
 
 ## Server (gemeinsam mit dem Emden Tigers Hub)
 
@@ -214,7 +244,9 @@ Der Bereich Postfach zählt nicht als „irgendein Leserecht“ für andere Tabe
 - Mailserver im Hub: Strato (Fähigkeiten MOVE, UIDPLUS, SPECIAL-USE, Namespace `""` mit Trenner `.`). Für app2: Anbieter OFFEN, Fähigkeiten dort prüfen.
 - Neue Datenverarbeitung (Weiterleiten, Bestätigungsmail, Push) in der Datenschutzerklärung von app2 erwähnen.
 
-## Offene Fragen vor dem Start
+## Offene Fragen vor dem Start (beantwortet, Stand siehe oben und PLANUNG.md)
+
+Seit November 2026 in Betrieb unter `hub.silasgrbwskfotografie.de`. Noch offen: Sicherung außerhalb des Servers (rclone).
 
 1. Was ist app2, und für wen?
 2. Welche Domain, bei welchem DNS-Anbieter, mit oder ohne `www`?

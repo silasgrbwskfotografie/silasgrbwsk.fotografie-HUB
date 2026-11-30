@@ -1,0 +1,40 @@
+# Automatische Prüfung bei jedem Push: Syntax, Versionsnummer, alle Tests und ein Rauchtest gegen einen frischen Testserver.
+# Läuft nie gegen den echten Server, braucht keine Zugangsdaten.
+name: Prüfen
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # wie im Dockerfile (python:3.12-slim)
+
+      - name: Syntax Python
+        run: python -m py_compile *.py tests/*.py
+
+      - name: Syntax JavaScript
+        run: for f in static/*.js; do node --check "$f"; done
+
+      - name: Versionsnummer überall gleich (server.py und CHANGELOG.md)
+        run: |
+          v=$(python -c "import re;print(re.search(r'^VERSION = \"([^\"]+)\"', open('server.py', encoding='utf-8').read(), re.M).group(1))")
+          c=$(grep -m1 -oP '^## \K[0-9.]+' CHANGELOG.md)
+          echo "server.py: $v, CHANGELOG.md: $c"
+          test "$v" = "$c"
+
+      - name: Tests
+        run: python -m unittest discover -s tests
+
+      - name: Rauchtest gegen frischen Testserver
+        run: python tests/smoke.py
